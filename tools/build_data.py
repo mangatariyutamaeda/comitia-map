@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""COMITIA の配置（スペースの位置）を spaces.js に書き出す。
+
+次の会に入れ替えるとき:
+  1. 下の EVENT と EVENT_INFO を書き換える（会の番号はここ1か所）
+  2. コミティア WEBカタログ https://comitia-webcatalog.net/map をブラウザで1回開き、
+     読み込まれた const/<hash>.js（var c1 = ... のほう）と、公式の参加サークル一覧
+     https://www.comitia.co.jp/history/<会>list_sp.html を手元に保存する（リポジトリには入れない）
+  3. python3 tools/build_data.py --const <c1のjs> --const-url <c1のURL> --list <list_sp.html>
+     会の番号が合わないと止まる（ID の頭 C<会>・素材のパス <会>_・一覧の題 <会>参加サークルリスト）。
+作家名・サークル名は書き出さない（位置だけ）。
+"""
+import argparse, html, json, re, sys, urllib.parse
+
+EVENT = 158
+EVENT_INFO = {
+    "event": EVENT,
+    "title": "COMITIA158",
+    "date": "2026/12/13（日）",
+    "time": "11:00〜16:00",
+    "place": "東京ビッグサイト 東1・2・3・7・8ホール",
+    "catalog": "https://comitia-webcatalog.net/map",
+}
+# 地図ごとの名前と、目印（公式の配置図を見て置いたおおよその位置。座標は WEBカタログの位置と同じ単位）
+HALLS = {
+    0: {"name": "東1・2・3", "labels": [["東3ホール", 1012, 120], ["東2ホール", 2770, 120], ["東1ホール", 4525, 120],
+                                         ["入口", 2620, 1900], ["出口", 2937, 1900]],
+        "areas": [["見本誌コーナー", 3096, 488, 488, 516]]},
+    1: {"name": "東7", "labels": [["東7ホール", 300, 200], ["入口", 529, 2470], ["出口", 680, 2470]],
+        "areas": [["見本誌コーナー", 999, 1959, 274, 313]]},
+}
+
+
+def decode_const(path):
+    src = open(path, encoding="utf-8").read()
+    m = re.match(r'\s*var (\w+)\s*=\s*"(.*)";?\s*$', src, re.S)
+    if not m:
+        sys.exit("const の形が想定と違う: " + path)
+    dec = urllib.parse.unquote("".join(chr(ord(c) - 3) for c in m.group(2)))
+    return json.loads(dec)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--const", required=True)
+    ap.add_argument("--const-url", required=True)
+    ap.add_argument("--list", required=True)
+    ap.add_argument("--out", default="spaces.js")
+    a = ap.parse_args()
+
+    if f"/{EVENT}_" not in a.const_url:
+        sys.exit(f"止めた: WEBカタログの素材のパスに {EVENT}_ が無い: {a.const_url}")
+    groups = decode_const(a.const)
+    recs = [r for g in groups for r in g]
+    bad = [r[0] for r in recs if not str(r[0]).startswith(f"C{EVENT}")]
+    if bad:
+        sys.exit(f"止めた: ID の頭が C{EVENT} でないものがある: {bad[:5]}")
+
+    lsrc = open(a.list, encoding="utf-8").read()
+    t = re.search(r"<title>([^<]*)</title>", lsrc)
+    if not t or f"{EVENT}参加サークルリスト" not in t.group(1):
+        sys.exit(f"止めた: 一覧の題が {EVENT} の会でない: {t and t.group(1)}")
+    rows = re.findall(r"<tr>\s*<td>([^<]+)</td>\s*<td>", lsrc)
+    lspaces = {html.unescape(s).strip() for s in rows}
+    wspaces = {r[1] + r[2] + r[3] for r in recs if r[11] == 0}
+    if lspaces != wspaces:
+        sys.exit(f"止めた: 一覧と WEBカタログのスペースが合わない（一覧 {len(lspaces)}・地図 {len(wspaces)}）")
+
+    cols = []
+    for g in groups:
+        hall, block = g[0][6], g[0][1]
+        sp = [[int(r[2]), r[3], r[7], r[8], r[9], r[10], 1 if r[11] else 0] for r in g]
+        cols.append([hall, block, sp])
+    halls = []
+    for hid in sorted({c[0] for c in cols}):
+        xs, ys = [], []
+        for c in cols:
+            if c[0] != hid:
+                continue
+            for s in c[2]:
+                xs += [s[2], s[2] + s[4]]
+                ys += [s[3], s[3] + s[5]]
+        info = HALLS[hid]
+        for l in info["labels"]:
+            xs.append(l[1]); ys.append(l[2])
+        for ar in info["areas"]:
+            xs += [ar[1], ar[1] + ar[3]]; ys += [ar[2], ar[2] + ar[4]]
+        pad = 60
+        halls.append({"id": hid, "name": info["name"], "labels": info["labels"], "areas": info["areas"],
+                      "bounds": [min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad]})
+    data = dict(EVENT_INFO, halls=halls, cols=cols, count=len(wspaces))
+    with open(a.out, "w", encoding="utf-8") as f:
+        f.write("// 自動生成（tools/build_data.py）。位置のもと: コミティア WEBカタログ COMITIA%d\n" % EVENT)
+        f.write("window.COMITIA_DATA=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    print(f"COMITIA{EVENT}: サークルのスペース {len(wspaces)}・位置 {len(recs)}・列 {len(cols)} → {a.out}")
+
+
+if __name__ == "__main__":
+    main()
