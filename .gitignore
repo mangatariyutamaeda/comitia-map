@@ -2,3 +2,4 @@ data/raw/
 *.network-response
 .DS_Store
 __pycache__/
+.shots/
