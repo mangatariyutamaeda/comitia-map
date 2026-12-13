@@ -47,7 +47,14 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 .tabs{display:flex;border-top:1px solid var(--line)}
 .tabs button{border:0;border-radius:0;padding:9px 4px;font-size:14px;background:transparent;border-bottom:3px solid transparent;flex:1;white-space:nowrap}
-.tabs button.list{flex:2.4}
+.tabs.hide{display:none}
+#bnav{flex:none;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#bnav button{flex:1;height:56px;border:0;border-radius:0;background:transparent;font-size:15px;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-top:3px solid transparent}
+#bnav button .ic{font-size:20px;line-height:1}
+#bnav button[aria-current="page"]{color:var(--accent);font-weight:700;border-top-color:var(--accent)}
+.attr{position:absolute;left:8px;bottom:8px;font-size:11px;color:var(--sub);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px;opacity:.92}
+.attr-list{font-size:12px;color:var(--sub);padding:12px 0 4px}
+.attr button,.attr-list button{border:0;background:transparent;padding:0;font-size:inherit;color:inherit;text-decoration:underline}
 .tabs button[aria-selected="true"]{border-bottom-color:var(--accent);font-weight:700}
 #mapWrap{position:relative;flex:1;min-height:0;background:var(--bg);overflow:hidden}
 #map{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -92,8 +99,6 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 .item.done .sp,.item.done .memo{text-decoration:line-through;color:var(--sub)}
 .item button{padding:6px 8px;font-size:13px}
 .empty-msg{color:var(--sub);font-size:14px;padding:12px 0}
-footer{flex:none;padding:6px 12px calc(6px + env(safe-area-inset-bottom));font-size:12px;color:var(--sub);background:var(--panel);border-top:1px solid var(--line)}
-footer button{border:0;background:transparent;padding:0;font-size:12px;color:var(--sub);text-decoration:underline}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}
 .modal.show{display:flex}
 .modal .box{background:var(--panel);color:var(--ink);width:100%;max-width:560px;max-height:88dvh;overflow:auto;border-radius:14px 14px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
@@ -122,11 +127,12 @@ footer button{border:0;background:transparent;padding:0;font-size:12px;color:var
     <button class="primary" type="submit">登録</button>
   </form>
   <div id="msg" role="status" aria-live="polite"></div>
-  <nav class="tabs" role="tablist" id="tabs"></nav>
+  <nav class="tabs" role="tablist" id="tabs" aria-label="エリア"></nav>
 </div>
 <div id="mapWrap">
   <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="配置図（指で拡大・移動。机を押すと登録）"></svg>
   <div class="maphint" id="mapHint">机を押すと拡大 → もう一度押すと登録</div>
+  <div class="attr"><button type="button" class="openSet">非公式のファンツール（詳しくは ⚙）</button></div>
   <div class="zoom">
     <button type="button" id="zIn" aria-label="拡大">＋</button>
     <button type="button" id="zOut" aria-label="縮小">－</button>
@@ -135,7 +141,10 @@ footer button{border:0;background:transparent;padding:0;font-size:12px;color:var
   <div id="sheet" role="dialog" aria-live="polite"></div>
 </div>
 <section id="list" role="tabpanel"></section>
-<footer><button type="button" id="footBtn">非公式のファンツールです（詳しくは ⚙）</button></footer>
+<nav id="bnav" aria-label="メニュー">
+  <button type="button" id="navMap" aria-current="page"><span class="ic" aria-hidden="true">🗺</span><span>マップ</span></button>
+  <button type="button" id="navList"><span class="ic" aria-hidden="true">☰</span><span id="navListLabel">ブース一覧（0）</span></button>
+</nav>
 
 <div class="modal" id="settings" role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="box">
@@ -143,8 +152,8 @@ footer button{border:0;background:transparent;padding:0;font-size:12px;color:var
     <h3>使い方</h3>
     <ol>
       <li>上の「ブース登録」にスペース番号（例: む56b）か X のアカウント（@id・x.com の URL）を入れて「登録」→ 地図に色がつきます。メモが空なら公式の一覧の名前（サークル名・作家名）が入ります。</li>
-      <li>東1／東2／東3／東7 のタブで見るホールを選びます。机を1回押すと寄り、もう1回押すと登録の小窓が開きます。指で拡大・移動もできます。</li>
-      <li>「登録ブース一覧」は回る順（ホール → ブロック → 番号）に並びます。「行った」を押すと灰色になります。</li>
+      <li>下のメニューの「マップ」で地図を出し、上のエリアのタブ（東1／東2／東3／東7）で見る場所を選びます。机を1回押すと寄り、もう1回押すと登録の小窓が開きます。指で拡大・移動もできます。</li>
+      <li>下のメニューの「ブース一覧」は、登録したブースを回る順（ホール → ブロック → 番号）に並べます。「行った」を押すと灰色に、「地図」でその場所へ移ります。</li>
       <li>登録はこのスマホのブラウザの中だけに残ります。ほかの端末には移りません。ブラウザのデータを消すと消えます。</li>
       <li>下の「全ブースOFF」で登録を全部消せます。消したあと「元に戻す」で戻せます。</li>
     </ol>
@@ -252,10 +261,14 @@ function say(text, kind, actLabel, act){
 
 // ---- タブ ----
 var view = 'v0'; // 'v<番号>' か 'list'
+var lastArea = 'v0';
 function renderTabs(){
   var t = $('tabs'); t.innerHTML = '';
   VIEWS.forEach(function(v, i){ t.appendChild(tabBtn(v.name, 'v' + i, '')); });
-  t.appendChild(tabBtn('登録ブース一覧（' + items.length + '）', 'list', 'list'));
+  t.classList.toggle('hide', view === 'list');
+  $('navListLabel').textContent = 'ブース一覧（' + items.length + '）';
+  if (view === 'list'){ $('navList').setAttribute('aria-current', 'page'); $('navMap').removeAttribute('aria-current'); }
+  else { $('navMap').setAttribute('aria-current', 'page'); $('navList').removeAttribute('aria-current'); }
 }
 function tabBtn(label, v, cls){
   var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); if (cls) b.className = cls;
@@ -264,7 +277,8 @@ function tabBtn(label, v, cls){
   return b;
 }
 function setView(v, keepVb){
-  view = v; renderTabs(); hideSheet();
+  view = v; if (v !== 'list') lastArea = v;
+  renderTabs(); hideSheet();
   if (v === 'list'){ $('mapWrap').classList.add('hide'); $('list').classList.add('show'); renderList(); return; }
   $('list').classList.remove('show'); $('mapWrap').classList.remove('hide');
   var vw = VIEWS[+v.slice(1)];
@@ -547,7 +561,7 @@ $('regForm').addEventListener('submit', function(e){
 function renderList(){
   var L = $('list'); L.innerHTML = '';
   var arr = sorted();
-  if (!arr.length){ L.innerHTML = '<div class="empty-msg">まだ登録がありません。上の欄にスペース番号（例: む56b）か X のアカウント（@id）を入れるか、地図の机を押して登録します。</div>'; return; }
+  if (!arr.length){ L.innerHTML = '<div class="empty-msg">まだ登録がありません。上の「ブース登録」にスペース番号（例: む56b）か X のアカウント（@id）を入れるか、下の「マップ」で机を押して登録します。</div>'; appendAttr(L); return; }
   var head = document.createElement('div'); head.className = 'empty-msg';
   head.textContent = '回る順（ホール → ブロック → 番号）・' + arr.length + '件・行った ' + arr.filter(function(x){ return x.done; }).length + '件';
   L.appendChild(head);
@@ -567,7 +581,9 @@ function renderList(){
     row.appendChild(btn('消す', '', function(){ removeItem(it.k); }));
     L.appendChild(row);
   });
+  appendAttr(L);
 }
+function appendAttr(L){ var d = document.createElement('div'); d.className = 'attr-list'; d.innerHTML = '<button type="button" class="openSet">非公式のファンツールです（詳しくは ⚙）</button>'; L.appendChild(d); }
 
 // ---- ⚙ 設定 ----
 function renderSettings(){
@@ -579,7 +595,9 @@ function renderSettings(){
 }
 function openSettings(){ renderSettings(); $('settings').classList.add('show'); }
 $('gear').onclick = openSettings;
-$('footBtn').onclick = openSettings;
+document.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('.openSet'); if (b) openSettings(); });
+$('navMap').onclick = function(){ if (view === 'list') setView(lastArea, !!vb); };
+$('navList').onclick = function(){ setView('list'); };
 $('setClose').onclick = function(){ $('settings').classList.remove('show'); };
 $('settings').addEventListener('click', function(e){ if (e.target === this) this.classList.remove('show'); });
 $('allOff').onclick = function(){
