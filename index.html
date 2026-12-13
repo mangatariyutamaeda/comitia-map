@@ -556,7 +556,7 @@ Object.keys(circles).forEach(function(k){
   m[1].split(/[、,，\/／&＆]/).forEach(function(p){ var n = normName(p); if (n.length >= 2) (penIndex[n] = penIndex[n] || []).push(k); });
 });
 function parsePost(raw){
-  var m = String(raw || '').normalize('NFKC').match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d{5,25})/i);
+  var m = String(raw || '').normalize('NFKC').match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d{1,25})/i);
   return m ? {id: m[1], sid: m[2], url: 'https://x.com/' + m[1] + '/status/' + m[2]} : null;
 }
 function jsonp(src, ms){
