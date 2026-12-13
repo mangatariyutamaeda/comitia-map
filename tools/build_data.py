@@ -66,20 +66,20 @@ def main():
     if lspaces != wspaces:
         sys.exit(f"止めた: 一覧と WEBカタログのスペースが合わない（一覧 {len(lspaces)}・地図 {len(wspaces)}）")
 
-    cols = []
-    for g in groups:
-        hall, block = g[0][6], g[0][1]
-        sp = [[int(r[2]), r[3], r[7], r[8], r[9], r[10], 1 if r[11] else 0] for r in g]
-        cols.append([hall, block, sp])
+    # 1つの列（group）に複数のブロック・地図が混ざることがあるので、スペースごとに持つ
+    # [地図, ブロック, 番号, a/b, x, y, 幅, 高さ, 配置なし]
+    sps = [[r[6], r[1], int(r[2]), r[3], r[7], r[8], r[9], r[10], 1 if r[11] else 0] for r in recs]
+    keys = [s[1] + "%02d" % s[2] + s[3] for s in sps]
+    if len(keys) != len(set(keys)):
+        sys.exit("止めた: スペース番号が重なっている")
     halls = []
-    for hid in sorted({c[0] for c in cols}):
+    for hid in sorted({s[0] for s in sps}):
         xs, ys = [], []
-        for c in cols:
-            if c[0] != hid:
+        for s in sps:
+            if s[0] != hid:
                 continue
-            for s in c[2]:
-                xs += [s[2], s[2] + s[4]]
-                ys += [s[3], s[3] + s[5]]
+            xs += [s[4], s[4] + s[6]]
+            ys += [s[5], s[5] + s[7]]
         info = HALLS[hid]
         for l in info["labels"]:
             xs.append(l[1]); ys.append(l[2])
@@ -88,11 +88,11 @@ def main():
         pad = 60
         halls.append({"id": hid, "name": info["name"], "labels": info["labels"], "areas": info["areas"],
                       "bounds": [min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad]})
-    data = dict(EVENT_INFO, halls=halls, cols=cols, count=len(wspaces))
+    data = dict(EVENT_INFO, halls=halls, spaces=sps, count=len(wspaces))
     with open(a.out, "w", encoding="utf-8") as f:
         f.write("// 自動生成（tools/build_data.py）。位置のもと: コミティア WEBカタログ COMITIA%d\n" % EVENT)
         f.write("window.COMITIA_DATA=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
-    print(f"COMITIA{EVENT}: サークルのスペース {len(wspaces)}・位置 {len(recs)}・列 {len(cols)} → {a.out}")
+    print(f"COMITIA{EVENT}: サークルのスペース {len(wspaces)}・位置 {len(recs)} → {a.out}")
 
 
 if __name__ == "__main__":

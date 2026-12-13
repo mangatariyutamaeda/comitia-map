@@ -122,18 +122,16 @@ var spaces = {};   // 'む56b' -> {k,hall,block,no,ab,x,y,w,h,e}
 var desks = {};    // 'む56'  -> {k,hall,block,no,ab:'',x,y,w,h}
 var blockOrder = {};
 var hallSpaces = {};
-D.cols.forEach(function(c){
-  var hall = c[0], block = c[1];
-  if (!(block in blockOrder)) blockOrder[block] = Object.keys(blockOrder).length;
+D.spaces.forEach(function(s){
+  var hall = s[0], block = s[1];
   (hallSpaces[hall] = hallSpaces[hall] || []);
-  c[2].forEach(function(s){
-    var no = (s[0] < 10 ? '0' : '') + s[0];
-    var o = {k: block + no + s[1], hall: hall, block: block, no: no, ab: s[1], x: s[2], y: s[3], w: s[4], h: s[5], e: !!s[6]};
-    spaces[o.k] = o; hallSpaces[hall].push(o);
-    var dk = block + no, d = desks[dk];
-    if (!d) desks[dk] = {k: dk, hall: hall, block: block, no: no, ab: '', x: o.x, y: o.y, w: o.w, h: o.h};
-    else { var x2 = Math.max(d.x + d.w, o.x + o.w), y2 = Math.max(d.y + d.h, o.y + o.h); d.x = Math.min(d.x, o.x); d.y = Math.min(d.y, o.y); d.w = x2 - d.x; d.h = y2 - d.y; }
-  });
+  if (!(block in blockOrder)) blockOrder[block] = Object.keys(blockOrder).length;
+  var no = (s[2] < 10 ? '0' : '') + s[2];
+  var o = {k: block + no + s[3], hall: hall, block: block, no: no, ab: s[3], x: s[4], y: s[5], w: s[6], h: s[7], e: !!s[8]};
+  spaces[o.k] = o; hallSpaces[hall].push(o);
+  var dk = block + no, d = desks[dk];
+  if (!d) desks[dk] = {k: dk, hall: hall, block: block, no: no, ab: '', x: o.x, y: o.y, w: o.w, h: o.h};
+  else { var x2 = Math.max(d.x + d.w, o.x + o.w), y2 = Math.max(d.y + d.h, o.y + o.h); d.x = Math.min(d.x, o.x); d.y = Math.min(d.y, o.y); d.w = x2 - d.x; d.h = y2 - d.y; }
 });
 function lookup(k){ return spaces[k] || desks[k] || null; }
 
