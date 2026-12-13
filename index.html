@@ -31,9 +31,10 @@ header .ttl{flex:1;min-width:0}
 header h1{margin:0;font-size:15px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header .sub{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #gear{width:40px;height:40px;padding:0;font-size:22px;border:0;background:transparent;flex:none}
-.reg{display:flex;gap:6px;padding:6px 12px}
+.reg{display:flex;gap:6px;padding:6px 12px 6px 8px;align-items:stretch}
 .reg input{font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-width:0}
-.reg #inSpace{width:150px;flex:none}
+.reg #inSpace{width:132px;flex:none}
+.reg .lbl{flex:none;width:34px;font-size:11px;line-height:1.25;font-weight:700;color:var(--sub);display:flex;align-items:center;text-align:center}
 .reg #inMemo{flex:1}
 #msg{display:none;margin:0 12px 6px;padding:6px 10px;border-radius:8px;font-size:14px;align-items:center;gap:8px}
 #msg.show{display:flex}
@@ -101,6 +102,8 @@ footer button{border:0;background:transparent;padding:0;font-size:12px;color:var
 .modal p{font-size:14px;line-height:1.7;margin:6px 0}
 .modal a{color:var(--accent)}
 .modal .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.modal ol{margin:4px 0;padding-left:1.4em;font-size:14px;line-height:1.7}
+.modal ol li{margin:4px 0}
 </style>
 </head>
 <body>
@@ -112,7 +115,8 @@ footer button{border:0;background:transparent;padding:0;font-size:12px;color:var
     </div>
     <button type="button" id="gear" aria-label="設定とこのツールについて">⚙</button>
   </header>
-  <form class="reg" id="regForm" autocomplete="off">
+  <form class="reg" id="regForm" autocomplete="off" aria-label="ブース登録">
+    <label class="lbl" for="inSpace">ブース<br>登録</label>
     <input id="inSpace" placeholder="む56b か @XのID" aria-label="スペース番号か X のアカウント" enterkeyhint="go" autocapitalize="off" spellcheck="false">
     <input id="inMemo" placeholder="メモ（空なら自動）" aria-label="名前のメモ" enterkeyhint="done">
     <button class="primary" type="submit">登録</button>
@@ -136,6 +140,14 @@ footer button{border:0;background:transparent;padding:0;font-size:12px;color:var
 <div class="modal" id="settings" role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="box">
     <h2 id="setTitle">⚙ 設定とこのツールについて</h2>
+    <h3>使い方</h3>
+    <ol>
+      <li>上の「ブース登録」にスペース番号（例: む56b）か X のアカウント（@id・x.com の URL）を入れて「登録」→ 地図に色がつきます。メモが空なら公式の一覧の名前（サークル名・作家名）が入ります。</li>
+      <li>東1／東2／東3／東7 のタブで見るホールを選びます。机を1回押すと寄り、もう1回押すと登録の小窓が開きます。指で拡大・移動もできます。</li>
+      <li>「登録ブース一覧」は回る順（ホール → ブロック → 番号）に並びます。「行った」を押すと灰色になります。</li>
+      <li>登録はこのスマホのブラウザの中だけに残ります。ほかの端末には移りません。ブラウザのデータを消すと消えます。</li>
+      <li>下の「全ブースOFF」で登録を全部消せます。消したあと「元に戻す」で戻せます。</li>
+    </ol>
     <h3>登録したブース</h3>
     <p id="setCount"></p>
     <div class="row">
