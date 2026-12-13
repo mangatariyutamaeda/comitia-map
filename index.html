@@ -162,6 +162,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
     <section class="spanel" id="sp-howto" role="tabpanel" aria-labelledby="st-howto">
     <ol>
       <li>上の「ブース登録」にスペース番号（例: む56b）か X のアカウント（@id・x.com の URL）を入れて「登録」→ 地図に色がつきます。メモが空なら公式の一覧の名前（サークル名・作家名）が入ります。</li>
+      <li>X の投稿の URL を貼っても登録できます（表示名や投稿の文にあるスペース番号を読みます。見つからないときは番号を足して登録します）。</li>
       <li>下のメニューの「マップ」で地図を出し、上のエリアのタブ（東1／東2／東3／東7）で見る場所を選びます。机を1回押すと寄り、もう1回押すと登録の小窓が開きます。指で拡大・移動もできます。</li>
       <li>下のメニューの「ブース一覧」は、登録したブースを回る順（ホール → ブロック → 番号）に並べます。「行った」を押すと灰色に、「地図」でその場所へ移ります。</li>
       <li>登録はこのスマホのブラウザの中だけに残ります。ほかの端末には移りません。ブラウザのデータを消すと消えます。</li>
@@ -546,28 +547,122 @@ function goTo(k){
   centerOn(o); showSheet(k);
 }
 
+// ---- X の投稿の URL から読む ----
+// 作家名（一覧の（）の中）→ スペース。表示名と作家名が同じなら当てる
+var penIndex = {};
+function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s　・.\-_]/g, ''); }
+Object.keys(circles).forEach(function(k){
+  var m = circles[k][0].match(/（([^（）]*)）\s*$/); if (!m) return;
+  m[1].split(/[、,，\/／&＆]/).forEach(function(p){ var n = normName(p); if (n.length >= 2) (penIndex[n] = penIndex[n] || []).push(k); });
+});
+function parsePost(raw){
+  var m = String(raw || '').normalize('NFKC').match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d{5,25})/i);
+  return m ? {id: m[1], sid: m[2], url: 'https://x.com/' + m[1] + '/status/' + m[2]} : null;
+}
+function jsonp(src, ms){
+  return new Promise(function(res, rej){
+    var cb = '__cmcb' + Math.random().toString(36).slice(2), sc = document.createElement('script');
+    var t = setTimeout(function(){ done(); rej(new Error('timeout')); }, ms);
+    function done(){ clearTimeout(t); try { delete window[cb]; } catch (e) { window[cb] = undefined; } if (sc.parentNode) sc.parentNode.removeChild(sc); }
+    window[cb] = function(d){ done(); res(d); };
+    sc.onerror = function(){ done(); rej(new Error('load')); };
+    sc.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + cb;
+    document.head.appendChild(sc);
+  });
+}
+// 文の中からスペース番号を拾う（ひらがな・カタカナ・英字＋数字1〜2桁＋a/b。a/b 無しも）
+function findSpaces(text){
+  var s = String(text || '').normalize('NFKC').replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
+  var re = /(^|[^A-Za-z])([ぁ-ゖA-Za-z])\s*[-ー－]?\s*(\d{1,2})(?!\d)\s*([abAB](?![A-Za-z]))?/g, out = [], m;
+  while ((m = re.exec(s))){
+    re.lastIndex = m.index + 1;
+    var k = normalize(m[2] + m[3] + (m[4] || ''));
+    if (!k || !lookup(k) || (spaces[k] && spaces[k].e)) continue;
+    if (!m[4]){
+      // a/b 無しは誤読しやすい（「あと2日」など）。前がかな・後ろが文字なら採らない
+      var after = s.charAt(m.index + m[0].length);
+      if (/[ぁ-ゖァ-ヶ]/.test(m[1]) || /[ぁ-ゖァ-ヶ一-鿿]/.test(after)) continue;
+    }
+    out.push({k: k, ab: !!m[4], tok: m[0].slice(m[1].length)});
+  }
+  return out;
+}
+function tweetText(html){
+  try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); return p ? p.textContent.replace(/https?:\/\/\S+|pic\.twitter\.com\/\S+/g, ' ') : ''; } catch (e) { return ''; }
+}
+function cleanName(name, tok){
+  var n = String(name || '');
+  if (tok){ var t = tok.normalize('NFKC'); n = n.normalize('NFKC').replace(t, ' '); }
+  n = n.split(/[@＠]/)[0].replace(/[\s\/／|｜・,，、]+$/, '').replace(/^[\s\/／|｜・,，、]+/, '').trim();
+  return n || String(name || '').trim();
+}
+function pickSpace(name, text){
+  var cands = [];
+  findSpaces(name).forEach(function(c){ c.score = (c.ab ? 2 : 0) + 1; c.from = '表示名'; cands.push(c); });
+  findSpaces(text).forEach(function(c){ c.score = (c.ab ? 2 : 0); c.from = '投稿の文'; cands.push(c); });
+  var nt = normName(name + ' ' + text);
+  cands.forEach(function(c){ var cc = circleOf(c.k); if (cc){ var cn = normName(cc.name.replace(/（[^（）]*）\s*$/, '')); if (cn.length >= 2 && nt.indexOf(cn) >= 0) c.score += 3; } });
+  if (!cands.length){
+    // 番号が無いとき: 表示名のどこかが一覧の作家名と同じなら当てる
+    var hit = null;
+    String(name || '').split(/[@＠\/／|｜、,，\s　]+/).some(function(part){ var ks = penIndex[normName(part)]; if (ks && ks.length <= 2){ hit = {k: ks[0], all: ks, from: '作家名', tok: ''}; return true; } return false; });
+    return hit;
+  }
+  cands.sort(function(a, b){ return b.score - a.score; });
+  return cands[0];
+}
+function finishReg(done, prefix, note){
+  var it0 = items[findItem(done[0])];
+  say(prefix + done.join('・') + ' を登録しました' + (it0 && it0.memo ? '（' + it0.memo + '）' : '') + (note || ''));
+  $('inSpace').value = ''; $('inMemo').value = '';
+  if (document.activeElement) document.activeElement.blur();
+  goTo(done[0]);
+}
+var busy = false;
+function regFromPost(post, memo){
+  busy = true;
+  say('@' + post.id + ' の投稿を読んでいます…', 'ok');
+  jsonp('https://publish.twitter.com/oembed?url=' + encodeURIComponent(post.url) + '&omit_script=1&dnt=true&lang=ja', 8000).then(function(d){
+    busy = false;
+    var name = (d && d.author_name) || '', text = tweetText(d && d.html);
+    var c = pickSpace(name, text);
+    if (c){
+      var m = memo || (cleanName(name, c.tok) + ' @' + post.id);
+      (c.all || [c.k]).forEach(function(k){ addItem(k, m); });
+      finishReg(c.all || [c.k], '@' + post.id + ' の投稿 → ', '・' + c.from + 'から読みました');
+    } else {
+      $('inSpace').value = ''; $('inMemo').value = memo || ((name ? name + ' ' : '') + '@' + post.id);
+      say('スペース番号が見つかりません。番号を入れてください（' + (name || '@' + post.id) + '）', 'err');
+      $('inSpace').focus();
+    }
+  }, function(){
+    busy = false;
+    $('inSpace').value = ''; $('inMemo').value = memo || ('@' + post.id);
+    say('スペース番号が見つかりません。番号を入れてください（投稿を読めませんでした: @' + post.id + '）', 'err');
+    $('inSpace').focus();
+  });
+}
+
 $('regForm').addEventListener('submit', function(e){
   e.preventDefault();
+  if (busy) return;
   var raw = $('inSpace').value.trim(), memo = $('inMemo').value.trim();
-  if (!raw){ say('スペース番号（例: む56b）か X のアカウント（@id）を入れてください', 'err'); $('inSpace').focus(); return; }
+  if (!raw){ say('スペース番号（例: む56b）か X のアカウント・投稿の URL を入れてください', 'err'); $('inSpace').focus(); return; }
   var looksX = /@|\.com\//i.test(raw);
   var k = looksX ? null : normalize(raw);
   var done = [];
   if (k){
     if (!lookup(k)){ say(k + ' は ' + D.title + ' の配置に見つかりません', 'err'); return; }
     addItem(k, memo); done.push(k);
-  } else {
-    var xid = parseX(raw);
-    if (!xid){ say('「' + raw + '」はスペース番号（例: む56b・Ｏ39b）か X のアカウント（@id）の形で入れてください', 'err'); return; }
-    var keys = xIndex[xid.toLowerCase()];
-    if (!keys){ say('@' + xid + ' は ' + EVENT + ' の一覧に見つかりません（一覧に X のリンクが載っているサークルだけ探せます。スペース番号で入れてください）', 'err'); return; }
-    keys.forEach(function(kk){ addItem(kk, memo); done.push(kk); });
+    return finishReg(done, '');
   }
-  var it0 = items[findItem(done[0])];
-  say((xid ? '@' + xid + ' → ' : '') + done.join('・') + ' を登録しました' + (it0 && it0.memo ? '（' + it0.memo + '）' : ''));
-  $('inSpace').value = ''; $('inMemo').value = '';
-  if (document.activeElement) document.activeElement.blur();
-  goTo(done[0]);
+  var xid = parseX(raw);
+  if (!xid){ say('「' + raw + '」はスペース番号（例: む56b・Ｏ39b）か X のアカウント（@id）・投稿の URL の形で入れてください', 'err'); return; }
+  var keys = xIndex[xid.toLowerCase()];
+  if (keys){ keys.forEach(function(kk){ addItem(kk, memo); done.push(kk); }); return finishReg(done, '@' + xid + ' → '); }
+  var post = parsePost(raw);
+  if (post) return regFromPost(post, memo);
+  say('@' + xid + ' は ' + EVENT + ' の一覧に見つかりません（X の投稿の URL を貼ると、表示名や投稿の文のスペース番号を読みます。番号でも入れられます）', 'err');
 });
 
 // ---- 登録ブース一覧 ----
