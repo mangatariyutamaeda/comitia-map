@@ -107,6 +107,11 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 .modal p{font-size:14px;line-height:1.7;margin:6px 0}
 .modal a{color:var(--accent)}
 .modal .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.stabs{display:flex;border-bottom:1px solid var(--line);margin:0 -4px 10px}
+.stabs button{flex:1;min-height:44px;border:0;border-radius:0;background:transparent;padding:6px 2px;font-size:13px;white-space:nowrap;color:var(--sub);border-bottom:3px solid transparent}
+.stabs button[aria-selected="true"]{color:var(--ink);font-weight:700;border-bottom-color:var(--accent)}
+.spanel{display:none;min-height:180px}
+.spanel.show{display:block}
 .modal ol{margin:4px 0;padding-left:1.4em;font-size:14px;line-height:1.7}
 .modal ol li{margin:4px 0}
 </style>
@@ -148,23 +153,31 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 
 <div class="modal" id="settings" role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="box">
-    <h2 id="setTitle">⚙ 設定とこのツールについて</h2>
-    <h3>使い方</h3>
+    <h2 id="setTitle">⚙ 設定</h2>
+    <div class="stabs" role="tablist" aria-label="設定のタブ">
+      <button type="button" role="tab" id="st-howto" data-p="howto" aria-controls="sp-howto">使い方</button>
+      <button type="button" role="tab" id="st-booths" data-p="booths" aria-controls="sp-booths">登録したブース</button>
+      <button type="button" role="tab" id="st-about" data-p="about" aria-controls="sp-about">このツールについて</button>
+    </div>
+    <section class="spanel" id="sp-howto" role="tabpanel" aria-labelledby="st-howto">
     <ol>
       <li>上の「ブース登録」にスペース番号（例: む56b）か X のアカウント（@id・x.com の URL）を入れて「登録」→ 地図に色がつきます。メモが空なら公式の一覧の名前（サークル名・作家名）が入ります。</li>
       <li>下のメニューの「マップ」で地図を出し、上のエリアのタブ（東1／東2／東3／東7）で見る場所を選びます。机を1回押すと寄り、もう1回押すと登録の小窓が開きます。指で拡大・移動もできます。</li>
       <li>下のメニューの「ブース一覧」は、登録したブースを回る順（ホール → ブロック → 番号）に並べます。「行った」を押すと灰色に、「地図」でその場所へ移ります。</li>
       <li>登録はこのスマホのブラウザの中だけに残ります。ほかの端末には移りません。ブラウザのデータを消すと消えます。</li>
-      <li>下の「全ブースOFF」で登録を全部消せます。消したあと「元に戻す」で戻せます。</li>
+      <li>「登録したブース」のタブの「全ブースOFF」で登録を全部消せます。消したあと「元に戻す」で戻せます。</li>
     </ol>
-    <h3>登録したブース</h3>
-    <p id="setCount"></p>
-    <div class="row">
-      <button type="button" class="danger" id="allOff">全ブースOFF（登録を全部消す）</button>
-      <button type="button" id="restoreAll" hidden>元に戻す</button>
-    </div>
-    <h3>このツールについて</h3>
-    <p id="aboutText"></p>
+    </section>
+    <section class="spanel" id="sp-booths" role="tabpanel" aria-labelledby="st-booths">
+      <p id="setCount"></p>
+      <div class="row">
+        <button type="button" class="danger" id="allOff">全ブースOFF（登録を全部消す）</button>
+        <button type="button" id="restoreAll" hidden>元に戻す</button>
+      </div>
+    </section>
+    <section class="spanel" id="sp-about" role="tabpanel" aria-labelledby="st-about">
+      <p id="aboutText"></p>
+    </section>
     <div class="row"><button type="button" class="primary" id="setClose">閉じる</button></div>
   </div>
 </div>
@@ -593,7 +606,14 @@ function renderSettings(){
   $('restoreAll').hidden = !(bk && bk.length);
   if (bk && bk.length) $('restoreAll').textContent = '全ブースOFF を元に戻す（' + bk.length + '件）';
 }
-function openSettings(){ renderSettings(); $('settings').classList.add('show'); }
+var SET_TAB_KEY = 'comitia-map:settings-tab';
+function setTab(p){
+  if (['howto', 'booths', 'about'].indexOf(p) < 0) p = 'howto';
+  ['howto', 'booths', 'about'].forEach(function(x){ $('st-' + x).setAttribute('aria-selected', String(x === p)); $('sp-' + x).classList.toggle('show', x === p); });
+  try { localStorage.setItem(SET_TAB_KEY, p); } catch (e) {}
+}
+['howto', 'booths', 'about'].forEach(function(x){ $('st-' + x).onclick = function(){ setTab(x); }; });
+function openSettings(){ var p = 'howto'; try { p = localStorage.getItem(SET_TAB_KEY) || 'howto'; } catch (e) {} setTab(p); renderSettings(); $('settings').classList.add('show'); }
 $('gear').onclick = openSettings;
 document.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('.openSet'); if (b) openSettings(); });
 $('navMap').onclick = function(){ if (view === 'list') setView(lastArea, !!vb); };
