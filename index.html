@@ -577,7 +577,7 @@ $('allOff').onclick = function(){
 };
 $('cfNo').onclick = function(){ $('confirm').classList.remove('show'); };
 $('cfYes').onclick = function(){
-  $('confirm').classList.remove('show');
+  $('confirm').classList.remove('show'); $('settings').classList.remove('show');
   try { localStorage.setItem(BACKUP_KEY, JSON.stringify({event: EVENT, items: items})); } catch (e) {}
   var n = items.length; items = []; save(); refresh(); hideSheet();
   say('全ブースOFF: ' + n + '件を消しました', 'ok', '元に戻す', restoreAll);
