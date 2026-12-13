@@ -1,0 +1,26 @@
+name: テスト
+
+# 2026-12-13 追加（正式リリースの前の点検 tests-ci）。手元の npm test と同じもの（node --test・外部依存なし）。
+# このリポジトリは公開（GitHub Pages）なので、非公開の mangatari-ci-common の tests-reusable.yml は呼べない＝ここに直接書く。
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  pull_request:
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test

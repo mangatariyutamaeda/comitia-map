@@ -44,6 +44,7 @@ header .sub{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;t
 #msg button{padding:4px 10px;font-size:13px;flex:none}
 button{font-size:15px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.6;cursor:default}
 button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 .tabs{display:flex;border-top:1px solid var(--line)}
 .tabs button{border:0;border-radius:0;padding:9px 4px;font-size:14px;background:transparent;border-bottom:3px solid transparent;flex:1;white-space:nowrap}
@@ -114,6 +115,12 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 .spanel.show{display:block}
 .modal ol{margin:4px 0;padding-left:1.4em;font-size:14px;line-height:1.7}
 .modal ol li{margin:4px 0}
+#loading{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--bg);color:var(--sub);font-size:15px}
+#loading[hidden]{display:none}
+#loading .spin{width:20px;height:20px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:cmspin .8s linear infinite}
+#loading.err .spin{display:none}
+#loading.err{color:var(--err-ink)}
+@keyframes cmspin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -129,12 +136,13 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
     <label class="lbl" for="inSpace">ブース<br>登録</label>
     <input id="inSpace" placeholder="む56b / @ID" aria-label="スペース番号か X のアカウント" enterkeyhint="go" autocapitalize="off" spellcheck="false">
     <input id="inMemo" placeholder="メモ（空で自動）" aria-label="名前のメモ" enterkeyhint="done">
-    <button class="primary" type="submit">登録</button>
+    <button class="primary" type="submit" id="regBtn">登録</button>
   </form>
   <div id="msg" role="status" aria-live="polite"></div>
   <nav class="tabs" role="tablist" id="tabs" aria-label="エリア"></nav>
 </div>
 <div id="mapWrap">
+  <div id="loading" role="status" aria-busy="true"><span class="spin" aria-hidden="true"></span><span id="loadingText">配置を読み込み中…</span></div>
   <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="配置図（指で拡大・移動。机を押すと登録）"></svg>
   <div class="maphint" id="mapHint">机を押すと拡大 → もう一度押すと登録</div>
   <div class="attr"><button type="button" class="openSet">非公式のファンツール（詳しくは ⚙）</button></div>
@@ -191,15 +199,22 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 </div>
 
 <script src="spaces.js"></script>
+<script src="logic.js"></script>
 <script>
 (function(){
 'use strict';
 var D = window.COMITIA_DATA;
+var $ = function(id){ return document.getElementById(id); };
+if (!D || !window.ComitiaLogic){
+  // 配置のデータ（spaces.js・logic.js）が届かなかったとき: 白い画面にせず、読み直しを出す
+  $('loading').className = 'err'; $('loading').removeAttribute('aria-busy');
+  $('loadingText').innerHTML = '配置のデータを読めませんでした。<button type="button" onclick="location.reload()">読み直す</button>';
+  return;
+}
 var EVENT = D.event;
 var KEY = 'comitia-map:' + EVENT + ':v1';
 var BACKUP_KEY = KEY + ':alloff-backup';
 var NS = 'http://www.w3.org/2000/svg';
-var $ = function(id){ return document.getElementById(id); };
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
 document.title = D.title + ' 行きたいブース地図（非公式）';
@@ -234,22 +249,7 @@ function circleOf(k){
 function views(){ var v = []; D.halls.forEach(function(h){ (h.views || [[h.name].concat(h.bounds)]).forEach(function(x){ v.push({name: x[0], hall: h.id, box: [x[1], x[2], x[3], x[4]]}); }); }); return v; }
 var VIEWS = views();
 
-// 「む56b」「Ｏ39b」の形にそろえる（全角・半角・カタカナ・a/b 無しも通す）
-function normalize(raw){
-  var s = String(raw || '').normalize('NFKC').replace(/[\s\-ー－・]/g, '');
-  s = s.replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
-  var m = s.match(/^([ぁ-ゖA-Za-z])(\d{1,2})([abAB])?$/);
-  if (!m) return null;
-  var b = m[1];
-  if (/[A-Za-z]/.test(b)) b = String.fromCharCode(b.toUpperCase().charCodeAt(0) + 0xFEE0);
-  return b + (m[2].length === 1 ? '0' + m[2] : m[2]) + (m[3] ? m[3].toLowerCase() : '');
-}
-// X のアカウント（@id・x.com/… ・twitter.com/… ・id だけ）
-function parseX(raw){
-  var s = String(raw || '').trim().normalize('NFKC');
-  var m = s.match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})/i) || s.match(/^@([A-Za-z0-9_]{1,15})$/) || s.match(/^([A-Za-z0-9_]{2,15})$/);
-  return m ? m[1] : null;
-}
+var CL = window.ComitiaLogic, normalize = CL.normalize, parseX = CL.parseX, parsePost = CL.parsePost, cleanName = CL.cleanName;
 
 // ---- 保存（この端末の中だけ） ----
 function readStore(key){ try { var v = JSON.parse(localStorage.getItem(key) || 'null'); if (v && v.event === EVENT && Array.isArray(v.items)) return v.items; } catch (e) {} return null; }
@@ -549,16 +549,7 @@ function goTo(k){
 
 // ---- X の投稿の URL から読む ----
 // 作家名（一覧の（）の中）→ スペース。表示名と作家名が同じなら当てる
-var penIndex = {};
-function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s　・.\-_]/g, ''); }
-Object.keys(circles).forEach(function(k){
-  var m = circles[k][0].match(/（([^（）]*)）\s*$/); if (!m) return;
-  m[1].split(/[、,，\/／&＆]/).forEach(function(p){ var n = normName(p); if (n.length >= 2) (penIndex[n] = penIndex[n] || []).push(k); });
-});
-function parsePost(raw){
-  var m = String(raw || '').normalize('NFKC').match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d{1,25})/i);
-  return m ? {id: m[1], sid: m[2], url: 'https://x.com/' + m[1] + '/status/' + m[2]} : null;
-}
+var penIndex = CL.buildPenIndex(circles);
 function jsonp(src, ms){
   return new Promise(function(res, rej){
     var cb = '__cmcb' + Math.random().toString(36).slice(2), sc = document.createElement('script');
@@ -570,47 +561,11 @@ function jsonp(src, ms){
     document.head.appendChild(sc);
   });
 }
-// 文の中からスペース番号を拾う（ひらがな・カタカナ・英字＋数字1〜2桁＋a/b。a/b 無しも）
-function findSpaces(text){
-  var s = String(text || '').normalize('NFKC').replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
-  var re = /(^|[^A-Za-z])([ぁ-ゖA-Za-z])\s*[-ー－]?\s*(\d{1,2})(?!\d)\s*([abAB](?![A-Za-z]))?/g, out = [], m;
-  while ((m = re.exec(s))){
-    re.lastIndex = m.index + 1;
-    var k = normalize(m[2] + m[3] + (m[4] || ''));
-    if (!k || !lookup(k) || (spaces[k] && spaces[k].e)) continue;
-    if (!m[4]){
-      // a/b 無しは誤読しやすい（「あと2日」など）。前がかな・後ろが文字なら採らない
-      var after = s.charAt(m.index + m[0].length);
-      if (/[ぁ-ゖァ-ヶ]/.test(m[1]) || /[ぁ-ゖァ-ヶ一-鿿]/.test(after)) continue;
-    }
-    out.push({k: k, ab: !!m[4], tok: m[0].slice(m[1].length)});
-  }
-  return out;
-}
+function okSpace(k){ return !!lookup(k) && !(spaces[k] && spaces[k].e); }
 function tweetText(html){
   try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); return p ? p.textContent.replace(/https?:\/\/\S+|pic\.twitter\.com\/\S+/g, ' ') : ''; } catch (e) { return ''; }
 }
-function cleanName(name, tok){
-  var n = String(name || '');
-  if (tok){ var t = tok.normalize('NFKC'); n = n.normalize('NFKC').replace(t, ' '); }
-  n = n.split(/[@＠]/)[0].replace(/[\s\/／|｜・,，、]+$/, '').replace(/^[\s\/／|｜・,，、]+/, '').trim();
-  return n || String(name || '').trim();
-}
-function pickSpace(name, text){
-  var cands = [];
-  findSpaces(name).forEach(function(c){ c.score = (c.ab ? 2 : 0) + 1; c.from = '表示名'; cands.push(c); });
-  findSpaces(text).forEach(function(c){ c.score = (c.ab ? 2 : 0); c.from = '投稿の文'; cands.push(c); });
-  var nt = normName(name + ' ' + text);
-  cands.forEach(function(c){ var cc = circleOf(c.k); if (cc){ var cn = normName(cc.name.replace(/（[^（）]*）\s*$/, '')); if (cn.length >= 2 && nt.indexOf(cn) >= 0) c.score += 3; } });
-  if (!cands.length){
-    // 番号が無いとき: 表示名のどこかが一覧の作家名と同じなら当てる
-    var hit = null;
-    String(name || '').split(/[@＠\/／|｜、,，\s　]+/).some(function(part){ var ks = penIndex[normName(part)]; if (ks && ks.length <= 2){ hit = {k: ks[0], all: ks, from: '作家名', tok: ''}; return true; } return false; });
-    return hit;
-  }
-  cands.sort(function(a, b){ return b.score - a.score; });
-  return cands[0];
-}
+function pickSpace(name, text){ return CL.pickSpace(name, text, {ok: okSpace, circleName: function(k){ var c = circleOf(k); return c ? c.name : ''; }, penIndex: penIndex}); }
 function finishReg(done, prefix, note){
   var it0 = items[findItem(done[0])];
   say(prefix + done.join('・') + ' を登録しました' + (it0 && it0.memo ? '（' + it0.memo + '）' : '') + (note || ''));
@@ -619,11 +574,16 @@ function finishReg(done, prefix, note){
   goTo(done[0]);
 }
 var busy = false;
+// 投稿を読んでいる間は「登録」を押せなくする（二度押しで同じ投稿を2回読まない）
+function setBusy(on){
+  busy = on;
+  var b = $('regBtn'); b.disabled = on; b.setAttribute('aria-busy', on ? 'true' : 'false');  // 文字は変えない（幅が変わると入力欄が縮む）。読んでいることは入力欄の下の知らせに出す
+}
 function regFromPost(post, memo){
-  busy = true;
+  setBusy(true);
   say('@' + post.id + ' の投稿を読んでいます…', 'ok');
   jsonp('https://publish.twitter.com/oembed?url=' + encodeURIComponent(post.url) + '&omit_script=1&dnt=true&lang=ja', 8000).then(function(d){
-    busy = false;
+    setBusy(false);
     var name = (d && d.author_name) || '', text = tweetText(d && d.html);
     var c = pickSpace(name, text);
     if (c){
@@ -636,7 +596,7 @@ function regFromPost(post, memo){
       $('inSpace').focus();
     }
   }, function(){
-    busy = false;
+    setBusy(false);
     $('inSpace').value = ''; $('inMemo').value = memo || ('@' + post.id);
     say('スペース番号が見つかりません。番号を入れてください（投稿を読めませんでした: @' + post.id + '）', 'err');
     $('inSpace').focus();
@@ -740,6 +700,7 @@ window.addEventListener('storage', function(e){ if (e.key === KEY){ items = read
 
 setView('v0');
 renderSettings();
+$('loading').hidden = true; $('loading').removeAttribute('aria-busy');
 })();
 </script>
 </body>

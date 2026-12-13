@@ -1,0 +1,8 @@
+{
+  "name": "comitia-map",
+  "private": true,
+  "description": "COMITIA の配置に行きたいブースを登録して色をつける非公式のファンツール（静的ページ・GitHub Pages）",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  }
+}
