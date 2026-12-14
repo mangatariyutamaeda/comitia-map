@@ -1,6 +1,6 @@
 {
-  "updated": "2026-12-13",
-  "by": "PC3",
+  "updated": "2026-12-14",
+  "by": "サブPC",
   "features": [
     {
       "id": "F01",
@@ -37,5 +37,10 @@
       "progress": 90,
       "remaining": "全ブースOFF は確かめの小窓のあと全部消し、消す前の分を端末に控えて「元に戻す」で戻せる"
     }
-  ]
+  ],
+  "release": {
+    "state": "candidate",
+    "asked": "HHREDW",
+    "version": "b0f484c"
+  }
 }
