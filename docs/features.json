@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-14",
-  "by": "サブPC",
+  "by": "PC3",
   "features": [
     {
       "id": "F01",
@@ -39,8 +39,10 @@
     }
   ],
   "release": {
-    "state": "candidate",
-    "asked": "HHREDW",
-    "version": "b0f484c"
+    "state": "released",
+    "by": "前田",
+    "at": "2026-12-14",
+    "version": "b0f484c",
+    "asked": "HHREDW"
   }
 }
