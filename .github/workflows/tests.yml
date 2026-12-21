@@ -2,6 +2,7 @@ name: テスト
 
 # 2026-12-13 追加（正式リリースの前の点検 tests-ci）。手元の npm test と同じもの（node --test・外部依存なし）。
 # このリポジトリは公開（GitHub Pages）なので、非公開の mangatari-ci-common の tests-reusable.yml は呼べない＝ここに直接書く。
+# Actions-push:ok 公開のリポジトリなので分数が無料（非公開の tests-reusable.yml は呼べない）
 on:
   push:
     branches: [main]
