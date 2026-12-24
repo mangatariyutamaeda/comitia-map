@@ -199,7 +199,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 </div>
 
 <script src="spaces.js"></script>
-<script src="logic.js"></script>
+<script src="logic.js?v=2"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
 <script>
 (function(){
 'use strict';
@@ -489,6 +489,7 @@ function select(o){
   if (o && hall && o.hall === hall.id) el('rect', {'class': 'sel', x: o.x - 3, y: o.y - 3, width: o.w + 6, height: o.h + 6, rx: 3}, gSel);
   sizeMarks();
 }
+var drafts = {};  // 小窓で打ちかけのメモ（ブースごと）。「行った」・a/b・ほかの机を押しても消さない。「閉じる」「消す」で捨てる
 function showSheet(k){
   var o = lookup(k); if (!o) return;
   select(o);
@@ -509,17 +510,18 @@ function showSheet(k){
     if (c.x){ cd.appendChild(document.createTextNode(' ')); var a = document.createElement('a'); a.href = 'https://x.com/' + encodeURIComponent(c.x); a.target = '_blank'; a.rel = 'noopener'; a.textContent = '@' + c.x + ' を X で開く'; cd.appendChild(a); }
   }
   sh.appendChild(cd);
-  var inp = document.createElement('input'); inp.placeholder = 'メモ（空なら一覧の名前）'; inp.value = it ? it.memo : ''; inp.setAttribute('aria-label', '名前のメモ');
+  var inp = document.createElement('input'); inp.placeholder = 'メモ（空なら一覧の名前）'; inp.value = k in drafts ? drafts[k] : it ? it.memo : ''; inp.setAttribute('aria-label', '名前のメモ');
+  inp.oninput = function(){ drafts[k] = inp.value; };
   sh.appendChild(inp);
   var row = document.createElement('div'); row.className = 'row'; sh.appendChild(row);
   if (it){
-    row.appendChild(btn('メモを保存', 'primary', function(){ it.memo = inp.value.trim(); save(); refresh(); say(k + ' のメモを保存しました'); showSheet(k); }));
-    row.appendChild(btn(it.done ? '行ってない に戻す' : '行った', '', function(){ it.done = !it.done; save(); refresh(); showSheet(k); }));
-    row.appendChild(btn('消す', '', function(){ removeItem(k); hideSheet(); }));
+    row.appendChild(btn('メモを保存', 'primary', function(){ var x = items[findItem(k)]; if (x){ x.memo = inp.value.trim(); delete drafts[k]; save(); refresh(); say(k + ' のメモを保存しました'); } showSheet(k); }));
+    row.appendChild(btn(it.done ? '行ってない に戻す' : '行った', '', function(){ var x = items[findItem(k)]; if (x){ x.done = !it.done; save(); refresh(); } showSheet(k); }));
+    row.appendChild(btn('消す', '', function(){ delete drafts[k]; removeItem(k); hideSheet(); }));
   } else if (!o.e){
-    row.appendChild(btn('登録', 'primary', function(){ addItem(k, inp.value.trim()); say(k + ' を登録しました'); showSheet(k); }));
+    row.appendChild(btn('登録', 'primary', function(){ var m = inp.value.trim(); delete drafts[k]; addItem(k, m); say(k + ' を登録しました'); showSheet(k); }));
   }
-  row.appendChild(btn('閉じる', '', hideSheet));
+  row.appendChild(btn('閉じる', '', function(){ delete drafts[k]; hideSheet(); }));
   sh.classList.add('show');
 }
 function hideSheet(){ $('sheet').classList.remove('show'); select(null); }
@@ -529,8 +531,10 @@ function areaName(o){ var v = VIEWS[+viewForPoint(o.hall, o).slice(1)]; return v
 
 // ---- 登録・消す ----
 function autoMemo(k){ var c = circleOf(k); return c ? c.name : ''; }
-function addItem(k, memo){
-  var i = findItem(k), m = memo || autoMemo(k);
+// memo は人が打ったメモ・auto は投稿から読んだ名前。もう登録があるブースのメモを、auto では書き換えない（手で書いたメモが投稿の表示名に変わっていた）
+function addItem(k, memo, auto){
+  var i = findItem(k), m = memo || auto || autoMemo(k);
+  if (memo) delete drafts[k];
   if (i >= 0){ if (memo) items[i].memo = memo; else if (!items[i].memo) items[i].memo = m; }
   else items.push({k: k, memo: m, done: false, t: Date.now()});
   save(); refresh();
@@ -540,7 +544,7 @@ function removeItem(k){
   var i = findItem(k); if (i < 0) return;
   lastRemoved = {it: items[i], i: i};
   items.splice(i, 1); save(); refresh();
-  say(k + ' を消しました', 'ok', '戻す', function(){ if (lastRemoved && findItem(lastRemoved.it.k) < 0){ items.splice(Math.min(lastRemoved.i, items.length), 0, lastRemoved.it); save(); refresh(); say(lastRemoved.it.k + ' を戻しました'); } lastRemoved = null; });
+  say(k + ' を消しました', 'ok', '戻す', function(){ if (lastRemoved){ if (findItem(lastRemoved.it.k) < 0) items.splice(Math.min(lastRemoved.i, items.length), 0, lastRemoved.it); else putBack(lastRemoved.it); save(); refresh(); say(lastRemoved.it.k + ' を戻しました'); } lastRemoved = null; });
 }
 function refresh(){ renderTabs(); drawMarks(); if (view === 'list') renderList(); renderSettings(); }
 function goTo(k){
@@ -568,9 +572,10 @@ function tweetText(html){
   try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); return p ? p.textContent.replace(/https?:\/\/\S+|pic\.twitter\.com\/\S+/g, ' ') : ''; } catch (e) { return ''; }
 }
 function pickSpace(name, text){ return CL.pickSpace(name, text, {ok: okSpace, circleName: function(k){ var c = circleOf(k); return c ? c.name : ''; }, penIndex: penIndex}); }
-function finishReg(done, prefix, note){
+function finishReg(done, prefix, note, keepInput){
   var it0 = items[findItem(done[0])];
   say(prefix + done.join('・') + ' を登録しました' + (it0 && it0.memo ? '（' + it0.memo + '）' : '') + (note || ''));
+  if (keepInput) return;  // 次のブースを打っている途中。画面を動かさない
   $('inSpace').value = ''; $('inMemo').value = '';
   if (document.activeElement) document.activeElement.blur();
   goTo(done[0]);
@@ -582,24 +587,31 @@ function setBusy(on){
   var b = $('regBtn'); b.disabled = on; b.setAttribute('aria-busy', on ? 'true' : 'false');  // 文字は変えない（幅が変わると入力欄が縮む）。読んでいることは入力欄の下の知らせに出す
 }
 function regFromPost(post, memo){
+  var raw0 = $('inSpace').value;
+  // 読んでいる間に打ったもの。番号の欄が変わっていれば次のブースの入力なので、欄には触らず、押したときのメモを使う
+  function typed(){ var next = $('inSpace').value !== raw0; return {next: next, memo: next ? memo : $('inMemo').value.trim()}; }
   setBusy(true);
   say('@' + post.id + ' の投稿を読んでいます…', 'ok');
   jsonp('https://publish.twitter.com/oembed?url=' + encodeURIComponent(post.url) + '&omit_script=1&dnt=true&lang=ja', 8000).then(function(d){
     setBusy(false);
+    var now = typed();
     var name = (d && d.author_name) || '', text = tweetText(d && d.html);
     var c = pickSpace(name, text);
     if (c){
-      var m = memo || (cleanName(name, c.tok) + ' @' + post.id);
-      (c.all || [c.k]).forEach(function(k){ addItem(k, m); });
-      finishReg(c.all || [c.k], '@' + post.id + ' の投稿 → ', '・' + c.from + 'から読みました');
-    } else {
-      $('inSpace').value = ''; $('inMemo').value = memo || ((name ? name + ' ' : '') + '@' + post.id);
+      var auto = cleanName(name, c.tok) + ' @' + post.id;
+      (c.all || [c.k]).forEach(function(k){ addItem(k, now.memo, auto); });
+      finishReg(c.all || [c.k], '@' + post.id + ' の投稿 → ', '・' + c.from + 'から読みました', now.next);
+    } else if (now.next) say('@' + post.id + ' の投稿にスペース番号が見つかりません。登録していません', 'err');
+    else {
+      $('inSpace').value = ''; $('inMemo').value = now.memo || ((name ? name + ' ' : '') + '@' + post.id);
       say('スペース番号が見つかりません。番号を入れてください（' + (name || '@' + post.id) + '）', 'err');
       $('inSpace').focus();
     }
   }, function(){
     setBusy(false);
-    $('inSpace').value = ''; $('inMemo').value = memo || ('@' + post.id);
+    var now = typed();
+    if (now.next){ say('@' + post.id + ' の投稿を読めませんでした。登録していません', 'err'); return; }
+    $('inSpace').value = ''; $('inMemo').value = now.memo || ('@' + post.id);
     say('スペース番号が見つかりません。番号を入れてください（投稿を読めませんでした: @' + post.id + '）', 'err');
     $('inSpace').focus();
   });
@@ -685,13 +697,17 @@ $('allOff').onclick = function(){
 $('cfNo').onclick = function(){ $('confirm').classList.remove('show'); };
 $('cfYes').onclick = function(){
   $('confirm').classList.remove('show'); $('settings').classList.remove('show');
-  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({event: EVENT, items: items})); } catch (e) {}
+  // 控えを残せないまま消すと「元に戻す」が効かない
+  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({event: EVENT, items: items})); }
+  catch (e) { say('元に戻すための控えをこの端末に保存できないので、消していません', 'err'); return; }
   var n = items.length; items = []; save(); refresh(); hideSheet();
   say('全ブースOFF: ' + n + '件を消しました', 'ok', '元に戻す', restoreAll);
 };
+// 消した後に同じブースを登録し直していても、前のメモと「行った」を捨てない
+function putBack(it){ var i = findItem(it.k); if (i < 0) items.push(it); else items[i] = CL.mergeBack(items[i], it, autoMemo(it.k)); }
 function restoreAll(){
   var bk = readStore(BACKUP_KEY); if (!bk) return;
-  bk.forEach(function(it){ if (findItem(it.k) < 0) items.push(it); });
+  bk.forEach(putBack);
   save();
   if (!saveNg) try { localStorage.removeItem(BACKUP_KEY); } catch (e) {}
   refresh(); say('元に戻しました（' + bk.length + '件）');

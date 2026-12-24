@@ -84,8 +84,17 @@ function pickSpace(name, text, ctx){
   return cands[0];
 }
 
+// 消したブースを戻すとき、もう登録し直してある cur に前の old を重ねる。どちらのメモも捨てない（auto = 自動で入る名前）
+function mergeBack(cur, old, auto){
+  var a = String(cur.memo || '').trim(), b = String(old.memo || '').trim(), memo;
+  if (!b || b === auto || a.indexOf(b) >= 0) memo = a || b;
+  else if (!a || a === auto || b.indexOf(a) >= 0) memo = b;
+  else memo = a + '／' + b;
+  return {k: cur.k, memo: memo, done: !!(cur.done || old.done), t: cur.t};
+}
+
 var api = {normalize: normalize, parseX: parseX, parsePost: parsePost, normName: normName, findSpaces: findSpaces,
-  cleanName: cleanName, buildPenIndex: buildPenIndex, pickSpace: pickSpace};
+  cleanName: cleanName, buildPenIndex: buildPenIndex, pickSpace: pickSpace, mergeBack: mergeBack};
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.ComitiaLogic = api;
 })(this);

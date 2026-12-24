@@ -77,3 +77,12 @@ test('番号が無いときは表示名の作家名で当てる', () => {
   assert.equal(c.from, '作家名');
   assert.equal(L.pickSpace('だれでもない', '新刊', ctx), null);
 });
+
+test('元に戻す: 登録し直したブースのメモと「行った」をどちらも捨てない', () => {
+  const m = (a, b, d) => L.mergeBack({ k: 'あ01a', memo: a, done: false, t: 2 }, { k: 'あ01a', memo: b, done: !!d, t: 1 }, '一覧の名前');
+  assert.deepEqual(m('一覧の名前', '新刊2冊', true), { k: 'あ01a', memo: '新刊2冊', done: true, t: 2 }); // 自動の名前より手のメモ
+  assert.equal(m('差し入れ', '一覧の名前').memo, '差し入れ');
+  assert.equal(m('差し入れ', '新刊2冊').memo, '差し入れ／新刊2冊');
+  assert.equal(m('差し入れ／新刊2冊', '新刊2冊').memo, '差し入れ／新刊2冊'); // もう一度戻しても増えない
+  assert.equal(m('', '').memo, '');
+});
