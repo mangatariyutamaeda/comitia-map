@@ -254,9 +254,10 @@ var CL = window.ComitiaLogic, normalize = CL.normalize, parseX = CL.parseX, pars
 // ---- 保存（この端末の中だけ） ----
 function readStore(key){ try { var v = JSON.parse(localStorage.getItem(key) || 'null'); if (v && v.event === EVENT && Array.isArray(v.items)) return v.items; } catch (e) {} return null; }
 var items = readStore(KEY) || [];
+var saveNg = false;  // 最後の保存に失敗したままか。直後の「登録しました」が失敗の知らせを上書きしていたので、say() が必ず添える
 function save(){
-  try { localStorage.setItem(KEY, JSON.stringify({event: EVENT, items: items})); }
-  catch (e) { say('この端末に保存できませんでした（プライベートブラウズでは残りません）', 'err'); }
+  try { localStorage.setItem(KEY, JSON.stringify({event: EVENT, items: items})); saveNg = false; }
+  catch (e) { saveNg = true; say('この端末に保存できませんでした（プライベートブラウズでは残りません）', 'err'); }
 }
 function findItem(k){ for (var i = 0; i < items.length; i++) if (items[i].k === k) return i; return -1; }
 function sortKey(it){ var o = lookup(it.k); return o ? [o.hall, blockOrder[o.block], +o.no, o.ab] : [9, 0, 0, '']; }
@@ -265,6 +266,7 @@ function sorted(){ return items.slice().sort(function(a, b){ var x = sortKey(a),
 // ---- 入力欄の下の知らせ ----
 var msgTimer = 0;
 function say(text, kind, actLabel, act){
+  if (saveNg && kind !== 'err'){ text += '。ただし、この端末に保存できていません（開き直すと消えます）'; kind = 'err'; }
   var m = $('msg'); m.innerHTML = ''; m.className = 'show ' + (kind || 'ok');
   var s = document.createElement('span'); s.textContent = text; m.appendChild(s);
   if (actLabel){ var b = document.createElement('button'); b.type = 'button'; b.textContent = actLabel; b.onclick = function(){ m.className = ''; act(); }; m.appendChild(b); }
@@ -691,7 +693,7 @@ function restoreAll(){
   var bk = readStore(BACKUP_KEY); if (!bk) return;
   bk.forEach(function(it){ if (findItem(it.k) < 0) items.push(it); });
   save();
-  try { localStorage.removeItem(BACKUP_KEY); } catch (e) {}
+  if (!saveNg) try { localStorage.removeItem(BACKUP_KEY); } catch (e) {}
   refresh(); say('元に戻しました（' + bk.length + '件）');
 }
 $('restoreAll').onclick = function(){ restoreAll(); $('settings').classList.remove('show'); };
