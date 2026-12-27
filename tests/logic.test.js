@@ -86,3 +86,10 @@ test('元に戻す: 登録し直したブースのメモと「行った」をど
   assert.equal(m('差し入れ／新刊2冊', '新刊2冊').memo, '差し入れ／新刊2冊'); // もう一度戻しても増えない
   assert.equal(m('', '').memo, '');
 });
+
+test('全ブースOFF を2回しても、1回目に消した分が控えに残る（同じブースはメモを合わせる）', () => {
+  const x = (k, memo, done) => ({ k, memo, done: !!done, t: 1 });
+  const b = L.mergeBackup([x('あ01a', '新しいメモ'), x('い02b', '')], [x('あ01a', '前のメモ', true), x('う03a', '残す')], () => '');
+  assert.deepEqual(b.map((i) => [i.k, i.memo, i.done]), [['あ01a', '新しいメモ／前のメモ', true], ['い02b', '', false], ['う03a', '残す', false]]);
+  assert.equal(L.mergeBackup([x('あ01a', '')], null, () => '').length, 1);
+});

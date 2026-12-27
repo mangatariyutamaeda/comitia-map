@@ -199,7 +199,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 </div>
 
 <script src="spaces.js"></script>
-<script src="logic.js?v=2"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
+<script src="logic.js?v=3"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
 <script>
 (function(){
 'use strict';
@@ -698,7 +698,8 @@ $('cfNo').onclick = function(){ $('confirm').classList.remove('show'); };
 $('cfYes').onclick = function(){
   $('confirm').classList.remove('show'); $('settings').classList.remove('show');
   // 控えを残せないまま消すと「元に戻す」が効かない
-  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({event: EVENT, items: items})); }
+  // 前に消した分の控えが残っていれば合わせる（2回目のOFFで、1回目に消した分が戻せなくなっていた・2026-12-27）
+  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({event: EVENT, items: CL.mergeBackup(items, readStore(BACKUP_KEY), autoMemo)})); }
   catch (e) { say('元に戻すための控えをこの端末に保存できないので、消していません', 'err'); return; }
   var n = items.length; items = []; save(); refresh(); hideSheet();
   say('全ブースOFF: ' + n + '件を消しました', 'ok', '元に戻す', restoreAll);

@@ -93,8 +93,16 @@ function mergeBack(cur, old, auto){
   return {k: cur.k, memo: memo, done: !!(cur.done || old.done), t: cur.t};
 }
 
+// 消す前の控え: いまの登録に、前の控えに残っている分を足す。同じブースはメモと「行った」を合わせる
+function mergeBackup(now, prev, auto){
+  var out = now.slice(), at = {};
+  out.forEach(function (x, i) { at[x.k] = i; });
+  (prev || []).forEach(function (x) { if (at[x.k] == null) out.push(x); else out[at[x.k]] = mergeBack(out[at[x.k]], x, auto(x.k)); });
+  return out;
+}
+
 var api = {normalize: normalize, parseX: parseX, parsePost: parsePost, normName: normName, findSpaces: findSpaces,
-  cleanName: cleanName, buildPenIndex: buildPenIndex, pickSpace: pickSpace, mergeBack: mergeBack};
+  cleanName: cleanName, buildPenIndex: buildPenIndex, pickSpace: pickSpace, mergeBack: mergeBack, mergeBackup: mergeBackup};
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.ComitiaLogic = api;
 })(this);
