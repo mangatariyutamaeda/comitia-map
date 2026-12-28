@@ -52,6 +52,8 @@ test('X の投稿の URL を読む（番号が短い初期の投稿も）', () =
 test('文の中のスペース番号を拾う（配置に無い・空き・a/b 無しの誤読は採らない）', () => {
   assert.deepEqual(L.findSpaces('COMITIA158 あ01a でお待ちしてます', ok).map((c) => c.k), ['あ01a']);
   assert.deepEqual(L.findSpaces('東1 ア-1b です', ok).map((c) => c.k), ['あ01b']);
+  for (const t of ['新刊です B5/32p', '新刊 A5 40P 500円', '(A5/28P)']) assert.deepEqual(L.findSpaces(t, () => true).map((c) => c.k), [], t); // 本の大きさ
+  assert.equal(L.findSpaces('A5a です', () => true).length, 1);
   assert.deepEqual(L.findSpaces('き49a', ok).map((c) => c.k), []); // 空き
   assert.deepEqual(L.findSpaces('あと2日', ok).map((c) => c.k), []); // a/b 無し・前がかな
   assert.deepEqual(L.findSpaces('あ02日', ok).map((c) => c.k), []); // a/b 無し・後ろが漢字

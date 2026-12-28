@@ -515,7 +515,7 @@ function showSheet(k){
   sh.appendChild(inp);
   var row = document.createElement('div'); row.className = 'row'; sh.appendChild(row);
   if (it){
-    row.appendChild(btn('メモを保存', 'primary', function(){ var x = items[findItem(k)]; if (x){ x.memo = inp.value.trim(); delete drafts[k]; save(); refresh(); say(k + ' のメモを保存しました'); } showSheet(k); }));
+    row.appendChild(btn('メモを保存', 'primary', function(){ var x = items[findItem(k)]; if (x){ x.memo = inp.value.trim() || autoMemo(k); delete drafts[k]; save(); refresh(); say(k + ' のメモを保存しました'); } showSheet(k); }));
     row.appendChild(btn(it.done ? '行ってない に戻す' : '行った', '', function(){ var x = items[findItem(k)]; if (x){ x.done = !it.done; save(); refresh(); } showSheet(k); }));
     row.appendChild(btn('消す', '', function(){ delete drafts[k]; removeItem(k); hideSheet(); }));
   } else if (!o.e){

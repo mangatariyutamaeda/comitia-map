@@ -39,6 +39,8 @@ function findSpaces(text, ok){
     var k = normalize(m[2] + m[3] + (m[4] || ''));
     if (!k || !ok(k)) continue;
     if (!m[4]){
+      // 「A5 40P」「B5/32p」は本の大きさ。a/b の無い A4〜A6・B4〜B6 は机の番号と読まない（別のブースを登録していた・2026-12-29）
+      if (/^[ab]$/i.test(m[2]) && /^[456]$/.test(m[3])) continue;
       // a/b 無しは誤読しやすい（「あと2日」など）。前がかな・後ろが文字なら採らない
       var after = s.charAt(m.index + m[0].length);
       if (/[ぁ-ゖァ-ヶ]/.test(m[1]) || /[ぁ-ゖァ-ヶ一-鿿]/.test(after)) continue;
