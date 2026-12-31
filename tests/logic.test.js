@@ -128,3 +128,18 @@ test('入力欄: 2スペース・ホールの名前つき・横棒の種類', ()
   assert.deepEqual(L.readSpaces('abc'), []);
   assert.deepEqual(L.readSpaces('よ14'), ['よ14']);
 });
+
+test('読み直しの2回目: 「作家名@番号」・時刻や人数・「No.」', () => {
+  const p = (name, text) => L.pickSpace(name, text, ctx);
+  const c = p('井上 岳@R40', '新刊です');
+  assert.ok(c.k === 'Ｒ40' || (c.k === null && c.maybe.includes('Ｒ40')), JSON.stringify(c)); // 別の人のブースを登録しない
+  assert.equal(p('どこにもいない人@R40', '新刊です').k, 'Ｒ40');
+  assert.equal(p('どこにもいない人', '【R18】新刊 28P'), null);
+  const find = (t) => L.findSpaces(t, ok).map((x) => x.k);
+  for (const t of ['COMITIA158は13です', '東ホールの12 時から', 'スペースに3 人います', 'ブースに2 人']) assert.deepEqual(find(t), [], t);
+  for (const t of ['【スペース】R18', 'スペースNo.R18', 'スペースNo：R18']) assert.equal((p('x', t) || {}).k, 'Ｒ18', t);
+  assert.equal(p('x', '東1【R18】新刊'), null);
+  assert.deepEqual(find('スペースは の12 です'), ['の12']);
+  for (const [t, k] of [['東1は06', 'は06'], ['COMITIA158 東1と01', 'と01'], ['スペースはと01です', 'と01'], ['スペース番号はと01', 'と01'], ['東2【O39】', 'Ｏ39'], ['東7→A01', 'Ａ01']]) assert.deepEqual(find(t), [k], t);
+  assert.deepEqual(find('新刊「夏」は3です'), []);
+});

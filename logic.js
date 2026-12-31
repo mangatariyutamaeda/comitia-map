@@ -37,7 +37,7 @@ function parsePost(raw){
 function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s　・.\-_]/g, ''); }
 
 // 番号の直前に来る言葉（カタカナはひらがなにそろえたあとの形）
-var LABEL = /(?:すぺーす|ぶーす|配置|場所|[東西南北]\s*\d{0,2}\s*(?:ほーる)?)(?:番号)?\s*(?:は|の)?[\s:「【『(→]*$/;
+var LABEL = /(?:(?:すぺーす|ぶーす|配置|場所)(?:番号)?[】」]?\s*(?:は|の)?\s*(?:no)?[\s.:「【『(→]*|[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*(?:は|の)?[\s:「(【『→]*)$/i;
 
 // 文の中からスペース番号を拾う（ひらがな・カタカナ・英字＋数字1〜2桁＋a/b。a/b 無しも）
 // ok(k) … その番号が今回の配置にあって空きでないか（画面が配置のデータで答える）
@@ -57,12 +57,16 @@ function findSpaces(text, ok){
       var after = s.charAt(m.index + m[0].length);
       var label = LABEL.test(s.slice(0, m.index + m[1].length)), tok = m[0].slice(m[1].length);
       if (/[ぁ-ゖァ-ヶ]/.test(m[1]) && !label) continue;
+      // 「ホールの12 時から」「スペースに3 人」「158は13です」「スペースは13です」は、言葉をつなぐかなと数。「東1は06」「スペースはと01です」は番号
+      var tail = s.slice(m.index + m[0].length), head = s.slice(0, m.index + m[1].length);
+      if (/[はのにとがでもへやを]/.test(m[2]) && (/^\s*[時人番種つ日]/.test(tail) || (/^です/.test(tail) && (!label || /(?:すぺーす|ぶーす|番号|配置|場所)$/.test(head))))) continue;
       // 後ろが文字でも、「東1 む56 新刊」（前にホールや「スペース」・番号のあとが空き）と「む56です」「む56 にて」は通す
       if (/[ぁ-ゖァ-ヶ一-鿿]/.test(after)){
         var tight = /^\S+\s*$/.test(tok), word = /^(?:です|でお|にて|で、)/.test(s.slice(m.index + m[0].length));
         if (!(tight && ((label && (/\s$/.test(tok) || word)) || (word && !/[一-鿿]/.test(m[1]))))) continue;
       }
-      weak = /[A-Za-z]/.test(m[2]) && !label;
+      // 「東1【R18】新刊」のかっこは年齢の印。「スペース【R18】」「東2【O39】」は番号
+      weak = /[A-Za-z]/.test(m[2]) && (!label || (/^r1[58]$/i.test(m[2] + m[3]) && /[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*[【『(「]\s*$/.test(s.slice(0, m.index + m[1].length))));
     }
     out.push({k: k, ab: !!m[4], weak: weak, tok: m[0].slice(m[1].length)});
   }
@@ -100,6 +104,7 @@ function pickSpace(name, text, ctx){
   cands.forEach(function(c){
     if ((c.ab ? [c.k] : [c.k, c.k + 'a', c.k + 'b']).some(function(k){ var cn = normName((ctx.circleName(k) || '').replace(/（[^（）]*）\s*$/, '')); return cn.length >= 2 && nt.indexOf(cn) >= 0; })) c.score += 3;
   });
+  var weak = cands.filter(function(c){ return c.weak && c.score < 3 && c.from === '表示名'; });   // 投稿の文の「R18」は年齢なので、聞く理由にしない
   cands = cands.filter(function(c){ return !c.weak || c.score >= 3; });   // 英字＋数字だけの番号は、そのサークル名が文にあるときだけ
   if (!cands.length){
     // 番号が無いとき: 表示名のどこかが一覧の作家名と同じなら当てる
@@ -107,6 +112,10 @@ function pickSpace(name, text, ctx){
     String(name || '').split(/[@＠\/／|｜、,，\s　]+/).some(function(part){ var ks = ctx.penIndex[normName(part)]; if (!ks || ks.length > 2) return false;
       // 同じ作家名の別の人（さくら＝あ16a と つ06b）は、どちらとも決めない。2つとも登録するのは隣どうしのときだけ（2026-12-31）
       hit = ks.length === 1 || nextTo(ks[0], ks[1]) ? {k: ks[0], all: ks, from: '作家名', tok: ''} : {k: null, maybe: ks}; return true; });
+    // 「作家名@R40」: 捨てた番号と作家名のブースが食い違えば、どちらとも決めずに聞く
+    if (hit && hit.k && weak.length && !weak.some(function(c){ return hit.all.some(function(k){ return k.slice(0, 3) === c.k; }); })) return {k: null, maybe: hit.all.concat(weak[0].k)};
+    // 表示名の「名前@R40」だけで、文に何も無いときは番号として採る（年齢やページ数を @ のうしろには書かない）
+    if (!hit){ var at = weak.filter(function(c){ return new RegExp('[@＠]\\s*' + c.tok.replace(/[^A-Za-z0-9]/g, '.')).test(String(name).normalize('NFKC')); })[0]; if (at) return at; }
     return hit;
   }
   cands.sort(function(a, b){ return b.score - a.score; });

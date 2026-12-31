@@ -600,7 +600,7 @@ function regFromPost(post, memo){
     setBusy(false);
     var now = typed();
     var name = (d && d.author_name) || '', text = tweetText(d && d.html);
-    var c = pickSpace(name, text), maybe = c && !c.k ? '。同じ作家名のブースが ' + c.maybe.join(' と ') + ' にあります' : '';
+    var c = pickSpace(name, text), maybe = c && !c.k ? '。候補: ' + c.maybe.join(' と ') : '';
     if (c && c.k){
       var auto = cleanName(name, c.tok) + ' @' + post.id;
       (c.all || [c.k]).forEach(function(k){ addItem(k, now.memo, auto); });
