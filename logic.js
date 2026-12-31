@@ -5,13 +5,20 @@
 
 // 「む56b」「Ｏ39b」の形にそろえる（全角・半角・カタカナ・a/b 無しも通す）
 function normalize(raw){
-  var s = String(raw || '').normalize('NFKC').replace(/[\s\-ー－・]/g, '');
+  var s = String(raw || '').normalize('NFKC').replace(/[\s\-ー－・‐‑–—―−]/g, '');
   s = s.replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
   var m = s.match(/^([ぁ-ゖA-Za-z])(\d{1,2})([abAB])?$/);
   if (!m) return null;
   var b = m[1];
   if (/[A-Za-z]/.test(b)) b = String.fromCharCode(b.toUpperCase().charCodeAt(0) + 0xFEE0);
   return b + (m[2].length === 1 ? '0' + m[2] : m[2]) + (m[3] ? m[3].toLowerCase() : '');
+}
+
+// 入力欄の番号。頭の「東1」などを外し、「む56ab」（2スペース）は a と b の2件にする。読めなければ空
+function readSpaces(raw){
+  var s = String(raw || '').normalize('NFKC').replace(/^\s*[東西南北]\s*\d{0,2}\s*(?:ホール)?[\s\-・:]*(?=\S)/, '');
+  var two = s.match(/^(.*\d)\s*ab$/i), k = normalize(two ? two[1] : s);
+  return !k ? [] : two ? [k + 'a', k + 'b'] : [k];
 }
 
 // X のアカウント（@id・x.com/… ・twitter.com/… ・id だけ）
@@ -29,23 +36,35 @@ function parsePost(raw){
 
 function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s　・.\-_]/g, ''); }
 
+// 番号の直前に来る言葉（カタカナはひらがなにそろえたあとの形）
+var LABEL = /(?:すぺーす|ぶーす|配置|場所|[東西南北]\s*\d{0,2}\s*(?:ほーる)?)(?:番号)?\s*(?:は|の)?[\s:「【『(→]*$/;
+
 // 文の中からスペース番号を拾う（ひらがな・カタカナ・英字＋数字1〜2桁＋a/b。a/b 無しも）
 // ok(k) … その番号が今回の配置にあって空きでないか（画面が配置のデータで答える）
+// weak … 英字＋数字だけのもの。「R18」「P24」「B2」は年齢・ページ数・紙の大きさのことが多い（pickSpace が裏付けのあるものだけ採る・2026-12-31）
 function findSpaces(text, ok){
   var s = String(text || '').normalize('NFKC').replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
-  var re = /(^|[^A-Za-z])([ぁ-ゖA-Za-z])\s*[-ー－]?\s*(\d{1,2})(?!\d)\s*([abAB](?![A-Za-z]))?/g, out = [], m;
+  var re = /(^|[^A-Za-z])([ぁ-ゖA-Za-z])\s*[-ー－‐‑–—―−]?\s*(\d{1,2})(?!\d)\s*([abAB](?![A-Za-z]))?/g, out = [], m;
   while ((m = re.exec(s))){
     re.lastIndex = m.index + 1;
     var k = normalize(m[2] + m[3] + (m[4] || ''));
     if (!k || !ok(k)) continue;
-    if (!m[4]){
+    var weak = false, two = /^ab(?![A-Za-z])/i.test(s.slice(m.index + m[0].length));
+    if (!m[4] && !two){
       // 「A5 40P」「B5/32p」は本の大きさ。a/b の無い A4〜A6・B4〜B6 は机の番号と読まない（別のブースを登録していた・2026-12-29）
       if (/^[ab]$/i.test(m[2]) && /^[456]$/.test(m[3])) continue;
       // a/b 無しは誤読しやすい（「あと2日」など）。前がかな・後ろが文字なら採らない
       var after = s.charAt(m.index + m[0].length);
-      if (/[ぁ-ゖァ-ヶ]/.test(m[1]) || /[ぁ-ゖァ-ヶ一-鿿]/.test(after)) continue;
+      var label = LABEL.test(s.slice(0, m.index + m[1].length)), tok = m[0].slice(m[1].length);
+      if (/[ぁ-ゖァ-ヶ]/.test(m[1]) && !label) continue;
+      // 後ろが文字でも、「東1 む56 新刊」（前にホールや「スペース」・番号のあとが空き）と「む56です」「む56 にて」は通す
+      if (/[ぁ-ゖァ-ヶ一-鿿]/.test(after)){
+        var tight = /^\S+\s*$/.test(tok), word = /^(?:です|でお|にて|で、)/.test(s.slice(m.index + m[0].length));
+        if (!(tight && ((label && (/\s$/.test(tok) || word)) || (word && !/[一-鿿]/.test(m[1]))))) continue;
+      }
+      weak = /[A-Za-z]/.test(m[2]) && !label;
     }
-    out.push({k: k, ab: !!m[4], tok: m[0].slice(m[1].length)});
+    out.push({k: k, ab: !!m[4], weak: weak, tok: m[0].slice(m[1].length)});
   }
   return out;
 }
@@ -68,6 +87,8 @@ function buildPenIndex(circles){
   return idx;
 }
 
+function nextTo(a, b){ return a.charAt(0) === b.charAt(0) && Math.abs(parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10)) <= 1; }
+
 // 投稿の表示名と文から、いちばんそれらしいスペースを1つ選ぶ
 // ctx = {ok(k), circleName(k) → 一覧の名前か ''、penIndex}
 function pickSpace(name, text, ctx){
@@ -76,10 +97,13 @@ function pickSpace(name, text, ctx){
   findSpaces(text, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0); c.from = '投稿の文'; cands.push(c); });
   var nt = normName(name + ' ' + text);
   cands.forEach(function(c){ var cname = ctx.circleName(c.k); if (cname){ var cn = normName(cname.replace(/（[^（）]*）\s*$/, '')); if (cn.length >= 2 && nt.indexOf(cn) >= 0) c.score += 3; } });
+  cands = cands.filter(function(c){ return !c.weak || c.score >= 3; });   // 英字＋数字だけの番号は、そのサークル名が文にあるときだけ
   if (!cands.length){
     // 番号が無いとき: 表示名のどこかが一覧の作家名と同じなら当てる
     var hit = null;
-    String(name || '').split(/[@＠\/／|｜、,，\s　]+/).some(function(part){ var ks = ctx.penIndex[normName(part)]; if (ks && ks.length <= 2){ hit = {k: ks[0], all: ks, from: '作家名', tok: ''}; return true; } return false; });
+    String(name || '').split(/[@＠\/／|｜、,，\s　]+/).some(function(part){ var ks = ctx.penIndex[normName(part)]; if (!ks || ks.length > 2) return false;
+      // 同じ作家名の別の人（さくら＝あ16a と つ06b）は、どちらとも決めない。2つとも登録するのは隣どうしのときだけ（2026-12-31）
+      hit = ks.length === 1 || nextTo(ks[0], ks[1]) ? {k: ks[0], all: ks, from: '作家名', tok: ''} : {k: null, maybe: ks}; return true; });
     return hit;
   }
   cands.sort(function(a, b){ return b.score - a.score; });
@@ -103,7 +127,7 @@ function mergeBackup(now, prev, auto){
   return out;
 }
 
-var api = {normalize: normalize, parseX: parseX, parsePost: parsePost, normName: normName, findSpaces: findSpaces,
+var api = {normalize: normalize, readSpaces: readSpaces, parseX: parseX, parsePost: parsePost, normName: normName, findSpaces: findSpaces,
   cleanName: cleanName, buildPenIndex: buildPenIndex, pickSpace: pickSpace, mergeBack: mergeBack, mergeBackup: mergeBackup};
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.ComitiaLogic = api;

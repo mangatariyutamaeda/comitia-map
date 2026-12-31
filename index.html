@@ -567,7 +567,11 @@ function jsonp(src, ms){
     document.head.appendChild(sc);
   });
 }
-function okSpace(k){ return !!lookup(k) && !(spaces[k] && spaces[k].e); }
+function okSpace(k){
+  if (spaces[k]) return !spaces[k].e;
+  var a = spaces[k + 'a'], b = spaces[k + 'b'];
+  return !!desks[k] && !((!a || a.e) && (!b || b.e));   // 机の a も b も空き
+}
 function tweetText(html){
   try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); return p ? p.textContent.replace(/https?:\/\/\S+|pic\.twitter\.com\/\S+/g, ' ') : ''; } catch (e) { return ''; }
 }
@@ -596,15 +600,15 @@ function regFromPost(post, memo){
     setBusy(false);
     var now = typed();
     var name = (d && d.author_name) || '', text = tweetText(d && d.html);
-    var c = pickSpace(name, text);
-    if (c){
+    var c = pickSpace(name, text), maybe = c && !c.k ? '。同じ作家名のブースが ' + c.maybe.join(' と ') + ' にあります' : '';
+    if (c && c.k){
       var auto = cleanName(name, c.tok) + ' @' + post.id;
       (c.all || [c.k]).forEach(function(k){ addItem(k, now.memo, auto); });
       finishReg(c.all || [c.k], '@' + post.id + ' の投稿 → ', '・' + c.from + 'から読みました', now.next);
-    } else if (now.next) say('@' + post.id + ' の投稿にスペース番号が見つかりません。登録していません', 'err');
+    } else if (now.next) say('@' + post.id + ' の投稿にスペース番号が見つかりません' + maybe + '。登録していません', 'err');
     else {
       $('inSpace').value = ''; $('inMemo').value = now.memo || ((name ? name + ' ' : '') + '@' + post.id);
-      say('スペース番号が見つかりません。番号を入れてください（' + (name || '@' + post.id) + '）', 'err');
+      say('スペース番号が見つかりません。番号を入れてください（' + (name || '@' + post.id) + '）' + maybe, 'err');
       $('inSpace').focus();
     }
   }, function(){
@@ -623,11 +627,11 @@ $('regForm').addEventListener('submit', function(e){
   var raw = $('inSpace').value.trim(), memo = $('inMemo').value.trim();
   if (!raw){ say('スペース番号（例: む56b）か X のアカウント・投稿の URL を入れてください', 'err'); $('inSpace').focus(); return; }
   var looksX = /@|\.com\//i.test(raw);
-  var k = looksX ? null : normalize(raw);
+  var ks = looksX ? [] : CL.readSpaces(raw);
   var done = [];
-  if (k){
-    if (!lookup(k)){ say(k + ' は ' + D.title + ' の配置に見つかりません', 'err'); return; }
-    addItem(k, memo); done.push(k);
+  if (ks.length){
+    for (var n = 0; n < ks.length; n++) if (!okSpace(ks[n])){ say(ks[n] + (lookup(ks[n]) ? ' は空きの机です（サークルの配置がありません）' : ' は ' + D.title + ' の配置に見つかりません'), 'err'); return; }
+    ks.forEach(function(kk){ addItem(kk, memo); done.push(kk); });
     return finishReg(done, '');
   }
   var xid = parseX(raw);
@@ -715,6 +719,8 @@ function restoreAll(){
 }
 $('restoreAll').onclick = function(){ restoreAll(); $('settings').classList.remove('show'); };
 
+// 裏で止まっていた画面に戻ったら読み直す（ほかのタブの登録の知らせを受け損ね、次の保存で消していた・2026-12-31）
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && !saveNg){ var v = readStore(KEY); if (v && JSON.stringify(v) !== JSON.stringify(items)){ items = v; refresh(); } } });
 window.addEventListener('storage', function(e){ if (e.key === KEY){ items = readStore(KEY) || []; refresh(); } });
 
 setView('v0');

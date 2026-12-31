@@ -95,3 +95,36 @@ test('全ブースOFF を2回しても、1回目に消した分が控えに残�
   assert.deepEqual(b.map((i) => [i.k, i.memo, i.done]), [['あ01a', '新しいメモ／前のメモ', true], ['い02b', '', false], ['う03a', '残す', false]]);
   assert.equal(L.mergeBackup([x('あ01a', '')], null, () => '').length, 1);
 });
+
+test('英字＋数字だけのもの（R18・P24・B2）は、裏付けが無ければ番号と読まない（2026-12-31）', () => {
+  const pick = (name, text) => (L.pickSpace(name, text, ctx) || {}).k || null;
+  assert.equal(pick('だれか', '新刊できました！【R18】28P 500円'), null);
+  assert.equal(pick('だれか', '新刊 P24 です'), null);
+  assert.equal(pick('だれか', 'A3ポスター と B2 / A2 パネル'), null);
+  assert.equal(pick('だれか', '【R18】COMITIA158 東1 む56 新刊'), 'む56');
+  assert.equal(pick('だれか', 'COMITIA158 スペースは む56 です。R18 28P'), 'む56');
+  assert.equal(pick('だれか', 'スペース「R18」にいます'), 'Ｒ18');
+  assert.equal(pick('だれか', 'R18a にいます'), 'Ｒ18a');
+  assert.equal(pick('Auspicia', 'R18、新刊あり'), 'Ｒ18');
+  assert.equal(pick('かなめなか', '新刊【R18】28P'), 'あ02a'); // 作家名の照合に進む
+});
+
+test('番号のあとに「です」「にて」が続く・横棒の種類が違う', () => {
+  const find = (t) => L.findSpaces(t, ok).map((c) => c.k);
+  for (const t of ['スペースはむ56です', '東1 む56にて', 'む−56 です', 'む‐56']) assert.deepEqual(find(t), ['む56'], t);
+  for (const t of ['あと2日', '残りは2です', '友達と2で', '猫 と 2 匹']) assert.deepEqual(find(t), [], t);
+});
+
+test('同じ作家名の別の人は、どちらとも決めない', () => {
+  const c = L.pickSpace('さくら', '新刊です', ctx);
+  assert.equal(c.k, null);
+  assert.deepEqual([...c.maybe], ['あ16a', 'つ06b']);
+});
+
+test('入力欄: 2スペース・ホールの名前つき・横棒の種類', () => {
+  assert.deepEqual(L.readSpaces('む56ab'), ['む56a', 'む56b']);
+  assert.deepEqual(L.readSpaces('Ａ01ab'), ['Ａ01a', 'Ａ01b']);
+  for (const t of ['東1 む56b', '東1ホール む56b', 'む−56b', 'む‐56b', 'む56b']) assert.deepEqual(L.readSpaces(t), ['む56b'], t);
+  assert.deepEqual(L.readSpaces('abc'), []);
+  assert.deepEqual(L.readSpaces('よ14'), ['よ14']);
+});
