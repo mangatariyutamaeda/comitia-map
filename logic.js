@@ -96,7 +96,10 @@ function pickSpace(name, text, ctx){
   findSpaces(name, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0) + 1; c.from = '表示名'; cands.push(c); });
   findSpaces(text, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0); c.from = '投稿の文'; cands.push(c); });
   var nt = normName(name + ' ' + text);
-  cands.forEach(function(c){ var cname = ctx.circleName(c.k); if (cname){ var cn = normName(cname.replace(/（[^（）]*）\s*$/, '')); if (cn.length >= 2 && nt.indexOf(cn) >= 0) c.score += 3; } });
+  // a/b の無い番号は a と b の両方の名前と比べる（机の名前は2つがつながった形で、一度も当たらなかった・2026-12-31）
+  cands.forEach(function(c){
+    if ((c.ab ? [c.k] : [c.k, c.k + 'a', c.k + 'b']).some(function(k){ var cn = normName((ctx.circleName(k) || '').replace(/（[^（）]*）\s*$/, '')); return cn.length >= 2 && nt.indexOf(cn) >= 0; })) c.score += 3;
+  });
   cands = cands.filter(function(c){ return !c.weak || c.score >= 3; });   // 英字＋数字だけの番号は、そのサークル名が文にあるときだけ
   if (!cands.length){
     // 番号が無いとき: 表示名のどこかが一覧の作家名と同じなら当てる

@@ -105,7 +105,7 @@ test('英字＋数字だけのもの（R18・P24・B2）は、裏付けが無け
   assert.equal(pick('だれか', 'COMITIA158 スペースは む56 です。R18 28P'), 'む56');
   assert.equal(pick('だれか', 'スペース「R18」にいます'), 'Ｒ18');
   assert.equal(pick('だれか', 'R18a にいます'), 'Ｒ18a');
-  assert.equal(pick('Auspicia', 'R18、新刊あり'), 'Ｒ18');
+  assert.equal(pick('Auspicia-妖精の棲む森-', 'R18、新刊あり'), 'Ｒ18');
   assert.equal(pick('かなめなか', '新刊【R18】28P'), 'あ02a'); // 作家名の照合に進む
 });
 
