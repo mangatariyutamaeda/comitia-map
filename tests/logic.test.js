@@ -147,3 +147,24 @@ test('読み直しの2回目: 「作家名@番号」・時刻や人数・「No.�
   for (const [t, k] of [['東1は06', 'は06'], ['COMITIA158 東1と01', 'と01'], ['スペースはと01です', 'と01'], ['スペース番号はと01', 'と01'], ['東2【O39】', 'Ｏ39'], ['東7→A01', 'Ａ01']]) assert.deepEqual(find(t), [k], t);
   assert.deepEqual(find('新刊「夏」は3です'), []);
 });
+
+test('日付・時刻・ページ数・割引・本の大きさを机の番号と読まない（別の人の机に登録していた・2027-01-01）', () => {
+  const read = (t) => { const c = L.pickSpace('山田', t, { ok, circleName: () => '', penIndex: {} }); return c && c.k; };
+  for (const t of ['開催日は12/13(日)', '開場は11:00です', '今日の12:00に', '新刊は36P/500円', '既刊も10%引き', '価格は1,000円', '配置は12/13発表']) assert.equal(read(t), null, t);
+  assert.equal(read('当日は12/13 COMITIA158 東1 む56 で参加'), 'む56');
+  assert.equal(read('む56 B5 32P 500円'), 'む56');
+  assert.equal(read('スペースは む56 A5/40P'), 'む56');
+  assert.equal(read('東2 む56b\nBOOTHでも通販'), 'む56b');
+  assert.equal(read('む56b2冊'), 'む56b');
+  // 読めていた番号はそのまま
+  for (const t of ['東3 は06/07', '東3 は06 P24', '東1は06', 'スペースはは06']) assert.equal(read(t), 'は06', t);
+});
+
+test('入力欄の「あ1-2」を あ12 にしない・x.com で終わる別のサイトを X と読まない（2027-01-01）', () => {
+  assert.deepEqual(L.readSpaces('あ1-2'), []);
+  assert.deepEqual(L.readSpaces('む-56b'), ['む56b']);
+  assert.deepEqual(L.readSpaces('む5 6b'), ['む56b']);
+  assert.equal(L.parseX('https://www.dropbox.com/s/abc'), null);
+  assert.equal(L.parsePost('https://dropbox.com/abc/status/123'), null);
+  for (const u of ['https://x.com/abc', 'x.com/abc', 'https://mobile.twitter.com/abc', 'www.x.com/abc']) assert.equal(L.parseX(u), 'abc', u);
+});

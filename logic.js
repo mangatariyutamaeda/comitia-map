@@ -5,7 +5,9 @@
 
 // 「む56b」「Ｏ39b」の形にそろえる（全角・半角・カタカナ・a/b 無しも通す）
 function normalize(raw){
-  var s = String(raw || '').normalize('NFKC').replace(/[\s\-ー－・‐‑–—―−]/g, '');
+  var s = String(raw || '').normalize('NFKC');
+  if (/\d\s*[\-ー－・‐‑–—―−]\s*\d/.test(s)) return null;   // 「あ1-2」を あ12 と読まない（2027-01-01）
+  s = s.replace(/[\s\-ー－・‐‑–—―−]/g, '');
   s = s.replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
   var m = s.match(/^([ぁ-ゖA-Za-z])(\d{1,2})([abAB])?$/);
   if (!m) return null;
@@ -24,13 +26,13 @@ function readSpaces(raw){
 // X のアカウント（@id・x.com/… ・twitter.com/… ・id だけ）
 function parseX(raw){
   var s = String(raw || '').trim().normalize('NFKC');
-  var m = s.match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})/i) || s.match(/^@([A-Za-z0-9_]{1,15})$/) || s.match(/^([A-Za-z0-9_]{2,15})$/);
+  var m = s.match(/(?:^|[^A-Za-z0-9\-])(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})/i) || s.match(/^@([A-Za-z0-9_]{1,15})$/) || s.match(/^([A-Za-z0-9_]{2,15})$/);
   return m ? m[1] : null;
 }
 
 // X の投稿の URL（番号が短い初期の投稿も）。「x.com/i/status/…」「x.com/i/web/status/…」は持ち主の載らない形で、id は空（持ち主は投稿を読んで知る・2027-01-01）
 function parsePost(raw){
-  var m = String(raw || '').normalize('NFKC').match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/(?:web\/)?status(?:es)?\/(\d{1,25})/i);
+  var m = String(raw || '').normalize('NFKC').match(/(?:^|[^A-Za-z0-9\-])(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/(?:web\/)?status(?:es)?\/(\d{1,25})/i);
   return m ? {id: m[1].toLowerCase() === 'i' ? '' : m[1], sid: m[2], url: 'https://x.com/' + m[1] + '/status/' + m[2]} : null;
 }
 
@@ -47,6 +49,8 @@ function findSpaces(text, ok){
   var re = /(^|[^A-Za-z])([ぁ-ゖA-Za-z])\s*[-ー－‐‑–—―−]?\s*(\d{1,2})(?!\d)\s*([abAB](?![A-Za-z]))?/g, out = [], m;
   while ((m = re.exec(s))){
     re.lastIndex = m.index + 1;
+    // 「む56 B5 32P」「む56 A5/40P」の B・A は本の大きさ（2027-01-01）。「む56b2冊」は む56b
+    if (m[4] && /\d\s+[ab]$/i.test(m[0]) && /\d/.test(s.charAt(m.index + m[0].length))){ m[0] = m[0].replace(/\s+[ab]$/i, ''); m[4] = ''; }
     var k = normalize(m[2] + m[3] + (m[4] || ''));
     if (!k || !ok(k)) continue;
     var weak = false, two = /^ab(?![A-Za-z])/i.test(s.slice(m.index + m[0].length));
@@ -59,7 +63,10 @@ function findSpaces(text, ok){
       if (/[ぁ-ゖァ-ヶ]/.test(m[1]) && !label) continue;
       // 「ホールの12 時から」「スペースに3 人」「158は13です」「スペースは13です」は、言葉をつなぐかなと数。「東1は06」「スペースはと01です」は番号
       var tail = s.slice(m.index + m[0].length), head = s.slice(0, m.index + m[1].length);
-      if (/[はのにとがでもへやを]/.test(m[2]) && (/^\s*[時人番種つ日]/.test(tail) || (/^です/.test(tail) && (!label || /(?:すぺーす|ぶーす|番号|配置|場所)$/.test(head))))) continue;
+      // 「当日は12/13」「開場は11:00」「新刊は36P」「既刊も10%引き」「価格は1,000円」も日付・時刻・数（別の人の机に登録していた・2027-01-01）。「東3 は06/07」「東3 は06 P24」は番号
+      var said = !label || /(?:すぺーす|ぶーす|番号|配置|場所)$/.test(head);
+      if (/[はのにとがでもへやを]/.test(m[2]) && (/^\s*(?:[:.,]\s*\d|%)/.test(tail) || (said && /^\s*(?:[\/〜~\-]\s*\d|p(?![a-z]))/i.test(tail)))) continue;
+      if (/[はのにとがでもへやを]/.test(m[2]) && (/^\s*[時人番種つ日]/.test(tail) || (/^です/.test(tail) && said))) continue;
       // 後ろが文字でも、「東1 む56 新刊」（前にホールや「スペース」・番号のあとが空き）と「む56です」「む56 にて」は通す
       if (/[ぁ-ゖァ-ヶ一-鿿]/.test(after)){
         var tight = /^\S+\s*$/.test(tok), word = /^(?:です|でお|にて|で、)/.test(s.slice(m.index + m[0].length));

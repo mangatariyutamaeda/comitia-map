@@ -81,7 +81,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 #sheet.show{display:block}
 #sheet .t{font-weight:700;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #sheet .t .ab{display:flex;gap:4px}
-#sheet .t .ab button{padding:2px 10px;font-size:14px}
+#sheet .t .ab button{padding:2px 12px;min-height:36px;min-width:36px;font-size:14px}
 #sheet .t .ab button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 #sheet .c{font-size:13px;color:var(--sub);margin:4px 0 6px;overflow-wrap:anywhere}
 #sheet .c a{color:var(--accent)}
@@ -172,7 +172,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
       <li>上の「ブース登録」にスペース番号（例: む56b）か X のアカウント（@id・x.com の URL）を入れて「登録」→ 地図に色がつきます。メモが空なら公式の一覧の名前（サークル名・作家名）が入ります。</li>
       <li>X の投稿の URL を貼っても登録できます（表示名や投稿の文にあるスペース番号を読みます。見つからないときは番号を足して登録します）。</li>
       <li>下のメニューの「マップ」で地図を出し、上のエリアのタブ（東1／東2／東3／東7）で見る場所を選びます。机を1回押すと寄り、もう1回押すと登録の小窓が開きます。指で拡大・移動もできます。</li>
-      <li>下のメニューの「ブース一覧」は、登録したブースを回る順（ホール → ブロック → 番号）に並べます。「行った」を押すと灰色に、「地図」でその場所へ移ります。</li>
+      <li>下のメニューの「ブース一覧」は、登録したブースをブロックと番号の順に並べます（回る道順ではありません）。「行った」を押すと灰色に、「地図」でその場所へ移ります。</li>
       <li>登録はこのスマホのブラウザの中だけに残ります。ほかの端末には移りません。ブラウザのデータを消すと消えます。</li>
       <li>「登録したブース」のタブの「全ブースOFF」で登録を全部消せます。消したあと「元に戻す」で戻せます。</li>
     </ol>
@@ -199,7 +199,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 </div>
 
 <script src="spaces.js"></script>
-<script src="logic.js?v=4"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
+<script src="logic.js?v=5"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
 <script>
 (function(){
 'use strict';
@@ -573,17 +573,20 @@ function okSpace(k){
   return !!desks[k] && !((!a || a.e) && (!b || b.e));   // 机の a も b も空き
 }
 function tweetText(html){
-  try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); return p ? p.textContent.replace(/https?:\/\/\S+|pic\.twitter\.com\/\S+/g, ' ') : ''; } catch (e) { return ''; }
+  try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); if (p) p.querySelectorAll('br').forEach(function(b){ b.replaceWith('\n'); });  /* 改行を詰めると「む56b」と次の行の「BOOTH」がつながり、b が落ちる（2027-01-01） */ return p ? p.textContent.replace(/https?:\/\/\S+|pic\.twitter\.com\/\S+/g, ' ') : ''; } catch (e) { return ''; }
 }
 function pickSpace(name, text){ return CL.pickSpace(name, text, {ok: okSpace, circleName: function(k){ var c = circleOf(k); return c ? c.name : ''; }, penIndex: penIndex}); }
 function finishReg(done, prefix, note, keepInput){
   var it0 = items[findItem(done[0])];
   say(prefix + done.join('・') + ' を登録しました' + (it0 && it0.memo ? '（' + it0.memo + '）' : '') + (note || ''));
-  if (keepInput) return;  // 次のブースを打っている途中。画面を動かさない
-  $('inSpace').value = ''; $('inMemo').value = '';
+  if (keepInput){ if (keepInput === 'sheet'){ $('inSpace').value = ''; $('inMemo').value = ''; } return; }  // 次のブースや小窓のメモを打っている途中。画面を動かさない
+  $('inSpace').value = ''; $('inMemo').value = ''; autoNote = '';
   if (document.activeElement) document.activeElement.blur();
   goTo(done[0]);
 }
+var autoNote = '';  // 投稿から読んでメモの欄に入れた名前。人が打ったメモとして扱わない（手で書いたメモを「@id」で上書きしていた・2027-01-01）
+function memoIn(){ var v = $('inMemo').value.trim(); return v === autoNote ? '' : v; }
+function putAutoNote(v){ if (memoIn()) return; autoNote = String(v || '').trim(); $('inMemo').value = autoNote; }
 var busy = false;
 // 投稿を読んでいる間は「登録」を押せなくする（二度押しで同じ投稿を2回読まない）
 function setBusy(on){
@@ -593,7 +596,8 @@ function setBusy(on){
 function regFromPost(post, memo){
   var raw0 = $('inSpace').value;
   // 読んでいる間に打ったもの。番号の欄が変わっていれば次のブースの入力なので、欄には触らず、押したときのメモを使う
-  function typed(){ var next = $('inSpace').value !== raw0; return {next: next, memo: next ? memo : $('inMemo').value.trim()}; }
+  // 小窓の欄を打っている途中なら、文字の行き先も画面も動かさない
+  function typed(){ var next = $('inSpace').value !== raw0, a = document.activeElement; return {next: next || (!!a && /^(?:INPUT|TEXTAREA)$/.test(a.tagName) && $('sheet').contains(a) ? 'sheet' : false), memo: next ? memo : memoIn()}; }
   var who = post.id ? '@' + post.id : '';  // 持ち主の載らない URL（x.com/i/status/…）は、投稿を読めたら入る
   setBusy(true);
   say((who || 'X') + ' の投稿を読んでいます…', 'ok');
@@ -613,7 +617,7 @@ function regFromPost(post, memo){
       finishReg(c.all || [c.k], (who || 'X') + ' の投稿 → ', '・' + c.from + 'から読みました', now.next);
     } else if (now.next) say((who || 'X') + ' の投稿にスペース番号が見つかりません' + maybe + '。登録していません', 'err');
     else {
-      $('inSpace').value = ''; $('inMemo').value = now.memo || (name + ' ' + who).trim();
+      $('inSpace').value = ''; putAutoNote(name + ' ' + who);
       say('スペース番号が見つかりません。番号を入れてください（' + (name || who || '投稿の持ち主も読めませんでした') + '）' + maybe, 'err');
       $('inSpace').focus();
     }
@@ -621,23 +625,23 @@ function regFromPost(post, memo){
     setBusy(false);
     var now = typed();
     if (now.next){ say((who || 'X') + ' の投稿を読めませんでした。登録していません', 'err'); return; }
-    $('inSpace').value = ''; $('inMemo').value = now.memo || who;
-    say('スペース番号が見つかりません。番号を入れてください（投稿を読めませんでした' + (who ? ': ' + who : '') + '）', 'err');
-    $('inSpace').focus();
+    putAutoNote(who);  // 貼った URL は残す（電波が戻れば、もう一度押すだけ）。全部選んでおくので、番号を打てば置き換わる
+    say((who || 'X') + ' の投稿を読めませんでした。もう一度「登録」を押すか、スペース番号を入れてください', 'err');
+    $('inSpace').focus(); $('inSpace').select();
   });
 }
 
 $('regForm').addEventListener('submit', function(e){
   e.preventDefault();
   if (busy) return;
-  var raw = $('inSpace').value.trim(), memo = $('inMemo').value.trim();
+  var raw = $('inSpace').value.trim(), memo = memoIn(), auto = $('inMemo').value.trim();
   if (!raw){ say('スペース番号（例: む56b）か X のアカウント・投稿の URL を入れてください', 'err'); $('inSpace').focus(); return; }
   var looksX = /@|\.com\//i.test(raw);
   var ks = looksX ? [] : CL.readSpaces(raw);
   var done = [];
   if (ks.length){
     for (var n = 0; n < ks.length; n++) if (!okSpace(ks[n])){ say(ks[n] + (lookup(ks[n]) ? ' は空きの机です（サークルの配置がありません）' : ' は ' + D.title + ' の配置に見つかりません'), 'err'); return; }
-    ks.forEach(function(kk){ addItem(kk, memo); done.push(kk); });
+    ks.forEach(function(kk){ addItem(kk, memo, auto); done.push(kk); });
     return finishReg(done, '');
   }
   var xid = parseX(raw);
@@ -654,7 +658,7 @@ function renderList(){
   var arr = sorted();
   if (!arr.length){ L.innerHTML = '<div class="empty-msg">まだ登録がありません。上の「ブース登録」にスペース番号（例: む56b）か X のアカウント（@id）を入れるか、下の「マップ」で机を押して登録します。</div>'; appendAttr(L); return; }
   var head = document.createElement('div'); head.className = 'empty-msg';
-  head.textContent = '回る順（ホール → ブロック → 番号）・' + arr.length + '件・行った ' + arr.filter(function(x){ return x.done; }).length + '件';
+  head.textContent = 'ブロック → 番号の順・' + arr.length + '件・行った ' + arr.filter(function(x){ return x.done; }).length + '件';
   L.appendChild(head);
   arr.forEach(function(it){
     var o = lookup(it.k), c = circleOf(it.k);
@@ -726,7 +730,7 @@ $('restoreAll').onclick = function(){ restoreAll(); $('settings').classList.remo
 
 // 裏で止まっていた画面に戻ったら読み直す（ほかのタブの登録の知らせを受け損ね、次の保存で消していた・2026-12-31）
 document.addEventListener('visibilitychange', function(){ if (!document.hidden && !saveNg){ var v = readStore(KEY); if (v && JSON.stringify(v) !== JSON.stringify(items)){ items = v; refresh(); } } });
-window.addEventListener('storage', function(e){ if (e.key === KEY){ items = readStore(KEY) || []; refresh(); } });
+window.addEventListener('storage', function(e){ if (e.key === KEY && !saveNg){ items = readStore(KEY) || []; refresh(); } });
 
 setView('v0');
 renderSettings();
