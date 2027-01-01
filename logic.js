@@ -57,6 +57,8 @@ function elsewhere(at, n){
   while ((m = EVENTS.exec(at))){
     var tail = at.slice(EVENTS.lastIndex);
     if (m[1] && /^\s*[円部冊枚人種]/.test(tail)) continue;
+    // 締切・入稿の日付（「通販は12/31まで！」「12/29に入稿しました」）は、催しの日ではない（2027-01-02）
+    if (/12\/\d\d$/.test(m[0]) && /^\s*(?:\([月火水木金土日]\))?\s*(?:まで|(?:に|で)?\s*(?:入稿|脱稿|発送|〆|締))/.test(tail)) continue;
     // 前の回に触れただけ（「C107の新刊も」「冬コミありがとうございました！」）
     if (/^\s*\d{0,3}\s*(?:の(?:新刊|既刊|本)|で(?:出し|頒布し|発行し)|[はもに]?[^\n。!]{0,8}(?:お疲れ|おつかれ|ありがと))/.test(tail)) continue;
     other = m[1] ? !!n && m[1] !== String(n) : true;
