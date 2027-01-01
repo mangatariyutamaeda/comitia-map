@@ -771,7 +771,8 @@ function putBack(it){
   // 「む56」と「む56b」は同じ机（addItem と同じ。a と b が別のサークルの机ではまとめない・2027-01-02）
   if (i < 0 && oneCircle(d)) i = items.findIndex(function(x){ return it.k === d ? x.k.replace(/[ab]$/, '') === d : x.k === d; });
   if (i >= 0 && items[i].k === d) items[i].k = it.k;
-  if (i < 0) items.push(it); else items[i] = CL.mergeBack(items[i], it, autoMemo(it.k)); }
+  if (i < 0) items.push(it); else items[i] = CL.mergeBack(items[i], it.memo === autoMemo(it.k) ? {memo: '', done: it.done} : it, autoMemo(items[i].k)); }   // 自動で入った名前は、手のメモがあれば残さない
+
 function restoreAll(){
   var bk = readStore(BACKUP_KEY); if (!bk) return;
   bk.forEach(putBack);
