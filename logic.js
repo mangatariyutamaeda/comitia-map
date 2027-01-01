@@ -39,6 +39,7 @@ function parsePost(raw){
 function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s　・.\-_]/g, ''); }
 
 // 番号の直前に来る言葉（カタカナはひらがなにそろえたあとの形）
+var COMIKET = /(?:^|[^A-Za-z])c1\d\d(?!\d)(?:(?!comitia|こみてぃあ|てぃあ)[^\n]){0,24}$/i;
 var LABEL = /(?:(?:すぺーす|ぶーす|配置|場所)(?:番号)?[】」]?\s*(?:は|の)?\s*(?:no)?[\s.:「【『(→]*|[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*(?:は|の)?[\s:「(【『→]*)$/i;
 
 // 文の中からスペース番号を拾う（ひらがな・カタカナ・英字＋数字1〜2桁＋a/b。a/b 無しも）
@@ -53,7 +54,10 @@ function findSpaces(text, ok){
     if (m[4] && /\d\s+[ab]$/i.test(m[0]) && /\d/.test(s.charAt(m.index + m[0].length))){ m[0] = m[0].replace(/\s+[ab]$/i, ''); m[4] = ''; }
     var k = normalize(m[2] + m[3] + (m[4] || ''));
     if (!k || !ok(k)) continue;
-    var weak = false, two = /^ab(?![A-Za-z])/i.test(s.slice(m.index + m[0].length));
+    var at = s.slice(0, m.index + m[1].length), labeled = LABEL.test(at), joint = /[はのとにへもや]/.test(m[2]);
+    if (COMIKET.test(at)) continue;   // 「C107 東ヒ12b」はコミケの番号
+    // 「ニーアの2B本」「新刊は3！」「既刊1と2、」は、前の言葉につながった助詞と数。サークル名の裏付けがあるときだけ番号と読む（2027-01-01）
+    var weak = joint && !labeled && /[ぁ-ゖ一-鿿0-9]/.test(m[1]), two = /^ab(?![A-Za-z])/i.test(s.slice(m.index + m[0].length));
     if (!m[4] && !two){
       // 「A5 40P」「B5/32p」は本の大きさ。a/b の無い A4〜A6・B4〜B6 は机の番号と読まない（別のブースを登録していた・2026-12-29）
       if (/^[ab]$/i.test(m[2]) && /^[456]$/.test(m[3])) continue;
@@ -69,13 +73,13 @@ function findSpaces(text, ok){
       if (/[はのにとがでもへやを]/.test(m[2]) && (/^\s*[時人番種つ日]/.test(tail) || (/^です/.test(tail) && said))) continue;
       // 後ろが文字でも、「東1 む56 新刊」（前にホールや「スペース」・番号のあとが空き）と「む56です」「む56 にて」は通す
       if (/[ぁ-ゖァ-ヶ一-鿿]/.test(after)){
-        var tight = /^\S+\s*$/.test(tok), word = /^(?:です|でお|にて|で、)/.test(s.slice(m.index + m[0].length));
+        var tight = /^\S+\s*$/.test(tok), word = /^(?:です|でお|にて|で、)/.test(tail) || (label && !/[はのとにへもやでが]/.test(m[2]) && /^[でに](?![ぁ-ゖ]?\d)/.test(tail));   // 「東1 む56で参加します」「スペースはむ56になります」も番号
         if (!(tight && ((label && (/\s$/.test(tok) || word)) || (word && !/[一-鿿]/.test(m[1]))))) continue;
       }
       // 「東1【R18】新刊」のかっこは年齢の印。「スペース【R18】」「東2【O39】」は番号
-      weak = /[A-Za-z]/.test(m[2]) && (!label || (/^r1[58]$/i.test(m[2] + m[3]) && /[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*[【『(「]\s*$/.test(s.slice(0, m.index + m[1].length))));
+      weak = weak || /[A-Za-z]/.test(m[2]) && (!label || (/^r1[58]$/i.test(m[2] + m[3]) && /[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*[【『(「]\s*$/.test(s.slice(0, m.index + m[1].length))));
     }
-    out.push({k: k, ab: !!m[4], weak: weak, tok: m[0].slice(m[1].length)});
+    out.push({k: k, ab: !!m[4], label: labeled, weak: weak, tok: m[0].slice(m[1].length)});
   }
   return out;
 }
@@ -100,12 +104,19 @@ function buildPenIndex(circles){
 
 function nextTo(a, b){ return a.charAt(0) === b.charAt(0) && Math.abs(parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10)) <= 1; }
 
+// 投稿に書いてある回が、この地図の回（n）と違えばその番号。回が書いていない・この回も書いてあるなら空（次の回の机をこの回のブースに登録していた・2027-01-01）
+function otherEvent(text, n){
+  var re = /(?:comitia|コミティア|ティア)\s*(\d{3})(?!\d)/ig, s = String(text || '').normalize('NFKC'), m, other = '';
+  while ((m = re.exec(s))){ if (m[1] === String(n)) return ''; other = other || m[1]; }
+  return other;
+}
+
 // 投稿の表示名と文から、いちばんそれらしいスペースを1つ選ぶ
 // ctx = {ok(k), circleName(k) → 一覧の名前か ''、penIndex}
 function pickSpace(name, text, ctx){
   var cands = [];
-  findSpaces(name, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0) + 1; c.from = '表示名'; cands.push(c); });
-  findSpaces(text, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0); c.from = '投稿の文'; cands.push(c); });
+  findSpaces(name, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0) + (c.label ? 1 : 0) + 1; c.from = '表示名'; cands.push(c); });
+  findSpaces(text, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0) + (c.label ? 1 : 0); c.from = '投稿の文'; cands.push(c); });
   var nt = normName(name + ' ' + text);
   // a/b の無い番号は a と b の両方の名前と比べる（机の名前は2つがつながった形で、一度も当たらなかった・2026-12-31）
   cands.forEach(function(c){
@@ -116,17 +127,22 @@ function pickSpace(name, text, ctx){
   if (!cands.length){
     // 番号が無いとき: 表示名のどこかが一覧の作家名と同じなら当てる
     var hit = null;
-    String(name || '').split(/[@＠\/／|｜、,，\s　]+/).some(function(part){ var ks = ctx.penIndex[normName(part)]; if (!ks || ks.length > 2) return false;
+    var plain = String(name || '').replace(/(?:comitia|コミティア|ティア)\s*\d*/ig, ' ').split(/[@＠\/／|｜、,，]+/);
+    plain.some(function(part){ var ks = ctx.penIndex[normName(part)]; if (!ks || ks.length > 2) return false;
       // 同じ作家名の別の人（さくら＝あ16a と つ06b）は、どちらとも決めない。2つとも登録するのは隣どうしのときだけ（2026-12-31）
       hit = ks.length === 1 || nextTo(ks[0], ks[1]) ? {k: ks[0], all: ks, from: '作家名', tok: ''} : {k: null, maybe: ks}; return true; });
+    // 「井上 岳」の「井上」だけが同じなのは別の人かもしれない。登録せずに候補で出す（も15b の井上さんを登録していた・2027-01-01）
+    if (!hit) plain.some(function(part){ return part.trim().split(/[\s　]+/).some(function(w){ var ks = ctx.penIndex[normName(w)]; if (!ks || ks.length > 2) return false; hit = {k: null, maybe: ks.slice()}; return true; }); });
     // 「作家名@R40」: 捨てた番号と作家名のブースが食い違えば、どちらとも決めずに聞く
     if (hit && hit.k && weak.length && !weak.some(function(c){ return hit.all.some(function(k){ return k.slice(0, 3) === c.k; }); })) return {k: null, maybe: hit.all.concat(weak[0].k)};
     // 表示名の「名前@R40」だけで、文に何も無いときは番号として採る（年齢やページ数を @ のうしろには書かない）
-    if (!hit){ var at = weak.filter(function(c){ return new RegExp('[@＠]\\s*' + c.tok.replace(/[^A-Za-z0-9]/g, '.')).test(String(name).normalize('NFKC')); })[0]; if (at) return at; }
+    if (!hit || !hit.k){ var at = weak.filter(function(c){ return new RegExp('[@＠]\\s*' + c.tok.replace(/[^A-Za-z0-9]/g, '.')).test(String(name).normalize('NFKC')); })[0]; if (at) return at; }
     return hit;
   }
   cands.sort(function(a, b){ return b.score - a.score; });
-  return cands[0];
+  // 同じくらいそれらしい番号が離れた机に2つあれば、先に書いてあるほうに決めない（「友人の新刊は あ01a で委託、私は む56b です」・2027-01-01）
+  var rival = cands.filter(function(c){ return c.score === cands[0].score && !nextTo(c.k, cands[0].k); })[0];
+  return rival ? {k: null, maybe: [cands[0].k, rival.k]} : cands[0];
 }
 
 // 消したブースを戻すとき、もう登録し直してある cur に前の old を重ねる。どちらのメモも捨てない（auto = 自動で入る名前）
@@ -147,7 +163,7 @@ function mergeBackup(now, prev, auto){
 }
 
 var api = {normalize: normalize, readSpaces: readSpaces, parseX: parseX, parsePost: parsePost, normName: normName, findSpaces: findSpaces,
-  cleanName: cleanName, buildPenIndex: buildPenIndex, pickSpace: pickSpace, mergeBack: mergeBack, mergeBackup: mergeBackup};
+  cleanName: cleanName, buildPenIndex: buildPenIndex, pickSpace: pickSpace, otherEvent: otherEvent, mergeBack: mergeBack, mergeBackup: mergeBackup};
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.ComitiaLogic = api;
 })(this);

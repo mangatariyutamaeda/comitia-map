@@ -136,7 +136,7 @@ test('入力欄: 2スペース・ホールの名前つき・横棒の種類', ()
 test('読み直しの2回目: 「作家名@番号」・時刻や人数・「No.」', () => {
   const p = (name, text) => L.pickSpace(name, text, ctx);
   const c = p('井上 岳@R40', '新刊です');
-  assert.ok(c.k === 'Ｒ40' || (c.k === null && c.maybe.includes('Ｒ40')), JSON.stringify(c)); // 別の人のブースを登録しない
+  assert.equal(c.k, 'Ｒ40b', JSON.stringify(c)); // 本人（空白を詰めた「井上岳」）。も15b の別の井上さんにしない
   assert.equal(p('どこにもいない人@R40', '新刊です').k, 'Ｒ40');
   assert.equal(p('どこにもいない人', '【R18】新刊 28P'), null);
   const find = (t) => L.findSpaces(t, ok).map((x) => x.k);
@@ -167,4 +167,26 @@ test('入力欄の「あ1-2」を あ12 にしない・x.com で終わる別の�
   assert.equal(L.parseX('https://www.dropbox.com/s/abc'), null);
   assert.equal(L.parsePost('https://dropbox.com/abc/status/123'), null);
   for (const u of ['https://x.com/abc', 'x.com/abc', 'https://mobile.twitter.com/abc', 'www.x.com/abc']) assert.equal(L.parseX(u), 'abc', u);
+});
+
+test('助詞につながった数・2つの番号・ほかの回を、机の番号と取り違えない（2027-01-01）', () => {
+  const read = (t) => { const c = L.pickSpace('山田', t, { ok, circleName: () => '', penIndex: {} }); return c && (c.k || [...c.maybe].join('/')); };
+  for (const [t, k] of [
+    ['新刊は3！東2 む56', 'む56'], ['ニーアの2B本出します！東2 む56b', 'む56b'], ['既刊1と2、3 あります 東2 む56', 'む56'], ['新刊は2＋既刊3 東2 む56', 'む56'],
+    ['新刊は44 pages', null], ['鉛筆は2Bです', null],
+    ['友人の新刊は あ01a で委託、私は 東2 む56b です', 'む56b'], ['隣のあ01aさんもよろしく！スペースは東2 む56b', 'む56b'], ['あ01a と む56b にいます', 'あ01a/む56b'],
+    ['む56a・む56b の2スペース', 'む56a'],
+    ['東1 む56で参加します', 'む56'], ['東2 む56に配置されました', 'む56'], ['スペースはむ56で申し込みました', 'む56'], ['スペースはむ56になります', 'む56'], ['配置は東2む56でした', 'む56'],
+    ['C107 2日目 東ヒ12b と COMITIA158 む56b', 'む56b'], ['C107 2日目 東ヒ12b', null], ['と46b です', 'と46b'],
+  ]) assert.equal(read(t), k, t);
+  assert.equal(L.otherEvent('COMITIA159 東2 む56b で参加します', 158), '159');
+  assert.equal(L.otherEvent('コミティア１５９', '158'), '159');
+  for (const t of ['COMITIA158 む56b。次は COMITIA159', 'む56b です', 'COMITIA む56b']) assert.equal(L.otherEvent(t, 158), '', t);
+});
+
+test('表示名の空白: 「姓 名」は詰めて照らす。切れ端だけが同じなら登録せずに候補で出す（2027-01-01）', () => {
+  const p = (n) => L.pickSpace(n, '新刊できました', ctx);
+  assert.equal(p('井上 岳').k, 'Ｒ40b');
+  assert.equal(p('井上 岳＠コミティア158').k, 'Ｒ40b');
+  const c = p('井上 花子'); assert.equal(c.k, null); assert.ok(c.maybe.includes('も15b'));
 });

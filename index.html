@@ -199,7 +199,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 </div>
 
 <script src="spaces.js"></script>
-<script src="logic.js?v=5"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
+<script src="logic.js?v=6"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
 <script>
 (function(){
 'use strict';
@@ -253,12 +253,14 @@ var CL = window.ComitiaLogic, normalize = CL.normalize, parseX = CL.parseX, pars
 
 // ---- 保存（この端末の中だけ） ----
 function readStore(key){ try { var v = JSON.parse(localStorage.getItem(key) || 'null'); if (v && v.event === EVENT && Array.isArray(v.items)) return v.items; } catch (e) {} return null; }
-var items = readStore(KEY) || [];
+var items = readStore(KEY) || [], storeBroken = false;
+try { var raw00 = localStorage.getItem(KEY); if (raw00 && !readStore(KEY)){ localStorage.setItem(KEY + '.broken', raw00); storeBroken = true; } } catch (e) {}   // 読めない登録を、次の登録で上書きして無くさない（控えを残して知らせる・BP-01）
 var saveNg = false;  // 最後の保存に失敗したままか。直後の「登録しました」が失敗の知らせを上書きしていたので、say() が必ず添える
 function save(){
   try { localStorage.setItem(KEY, JSON.stringify({event: EVENT, items: items})); saveNg = false; }
   catch (e) { saveNg = true; say('この端末に保存できませんでした（プライベートブラウズでは残りません）', 'err'); }
 }
+if (storeBroken) setTimeout(function(){ say('前の登録を読めませんでした。控えを残して、空から始めています', 'err'); }, 0);
 function findItem(k){ for (var i = 0; i < items.length; i++) if (items[i].k === k) return i; return -1; }
 function sortKey(it){ var o = lookup(it.k); return o ? [o.hall, blockOrder[o.block], +o.no, o.ab] : [9, 0, 0, '']; }
 function sorted(){ return items.slice().sort(function(a, b){ var x = sortKey(a), y = sortKey(b); for (var i = 0; i < 4; i++){ if (x[i] < y[i]) return -1; if (x[i] > y[i]) return 1; } return 0; }); }
@@ -424,7 +426,7 @@ function centerOn(o, s){
 var pts = {}, nPts = 0, tap = null;
 svg.addEventListener('pointerdown', function(e){
   try { svg.setPointerCapture(e.pointerId); } catch (_) {}
-  pts[e.pointerId] = {x: e.clientX, y: e.clientY}; nPts++;
+  pts[e.pointerId] = {x: e.clientX, y: e.clientY}; nPts = Object.keys(pts).length;
   tap = nPts === 1 ? {x: e.clientX, y: e.clientY, t: Date.now()} : null;
 });
 svg.addEventListener('pointermove', function(e){
@@ -443,7 +445,7 @@ svg.addEventListener('pointermove', function(e){
 });
 function up(e){
   if (!pts[e.pointerId]) return;
-  delete pts[e.pointerId]; nPts = Math.max(0, nPts - 1);
+  delete pts[e.pointerId]; nPts = Object.keys(pts).length;
   if (e.type === 'pointerup' && tap && nPts === 0 && Date.now() - tap.t < 700) onTap(e.clientX, e.clientY);
   if (nPts === 0) tap = null;
 }
@@ -533,11 +535,15 @@ function areaName(o){ var v = VIEWS[+viewForPoint(o.hall, o).slice(1)]; return v
 function autoMemo(k){ var c = circleOf(k); return c ? c.name : ''; }
 // memo は人が打ったメモ・auto は投稿から読んだ名前。もう登録があるブースのメモを、auto では書き換えない（手で書いたメモが投稿の表示名に変わっていた）
 function addItem(k, memo, auto){
+  // 「む56」と「む56b」は同じ机。2件にしない（片方を「行った」にしても、もう片方が残っていた・2027-01-01）
+  if (!/[ab]$/.test(k)){ if (findItem(k) < 0) k = findItem(k + 'a') >= 0 ? k + 'a' : findItem(k + 'b') >= 0 ? k + 'b' : k; }
+  else if (findItem(k) < 0 && findItem(k.slice(0, -1)) >= 0){ var bare = items[findItem(k.slice(0, -1))]; if (bare.memo === autoMemo(bare.k)) bare.memo = ''; bare.k = k; }
   var i = findItem(k), m = memo || auto || autoMemo(k);
   if (memo) delete drafts[k];
   if (i >= 0){ if (memo) items[i].memo = memo; else if (!items[i].memo) items[i].memo = m; }
   else items.push({k: k, memo: m, done: false, t: Date.now()});
   save(); refresh();
+  return k;
 }
 var lastRemoved = null;
 function removeItem(k){
@@ -573,7 +579,7 @@ function okSpace(k){
   return !!desks[k] && !((!a || a.e) && (!b || b.e));   // 机の a も b も空き
 }
 function tweetText(html){
-  try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); if (p) p.querySelectorAll('br').forEach(function(b){ b.replaceWith('\n'); });  /* 改行を詰めると「む56b」と次の行の「BOOTH」がつながり、b が落ちる（2027-01-01） */ return p ? p.textContent.replace(/https?:\/\/\S+|pic\.twitter\.com\/\S+/g, ' ') : ''; } catch (e) { return ''; }
+  try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); if (p) p.querySelectorAll('br').forEach(function(b){ b.replaceWith('\n'); });  /* 改行を詰めると「む56b」と次の行の「BOOTH」がつながり、b が落ちる（2027-01-01） */ return p ? p.textContent.replace(/https?:\/\/[\x21-\x7e]+|pic\.twitter\.com\/[\x21-\x7e]+/g, ' ') : ''; } catch (e) { return ''; }
 }
 function pickSpace(name, text){ return CL.pickSpace(name, text, {ok: okSpace, circleName: function(k){ var c = circleOf(k); return c ? c.name : ''; }, penIndex: penIndex}); }
 function finishReg(done, prefix, note, keepInput){
@@ -608,13 +614,14 @@ function regFromPost(post, memo){
     if (!who){
       var xid = parseX(d && d.author_url), own = xid && xIndex[xid.toLowerCase()];
       if (xid) who = '@' + xid;
-      if (own){ own.forEach(function(k){ addItem(k, now.memo); }); finishReg(own, who + ' → ', '', now.next); return; }
+      if (own){ finishReg(own.map(function(k){ return addItem(k, now.memo); }), who + ' → ', '', now.next); return; }
     }
-    var c = pickSpace(name, text), maybe = c && !c.k ? '。候補: ' + c.maybe.join(' と ') : '';
+    var other = CL.otherEvent(name + '\n' + text, EVENT);
+    if (other){ say('COMITIA' + other + ' の投稿です。この地図は ' + D.title + ' なので登録していません', 'err'); return; }
+    var c = pickSpace(name, text), maybe = c && !c.k ? '。1つに決められませんでした。候補: ' + c.maybe.join(' と ') : '';
     if (c && c.k){
       var auto = cleanName(name, c.tok) + (who ? ' ' + who : '');
-      (c.all || [c.k]).forEach(function(k){ addItem(k, now.memo, auto); });
-      finishReg(c.all || [c.k], (who || 'X') + ' の投稿 → ', '・' + c.from + 'から読みました', now.next);
+      finishReg((c.all || [c.k]).map(function(k){ return addItem(k, now.memo, auto); }), (who || 'X') + ' の投稿 → ', '・' + c.from + 'から読みました', now.next);
     } else if (now.next) say((who || 'X') + ' の投稿にスペース番号が見つかりません' + maybe + '。登録していません', 'err');
     else {
       $('inSpace').value = ''; putAutoNote(name + ' ' + who);
@@ -641,13 +648,13 @@ $('regForm').addEventListener('submit', function(e){
   var done = [];
   if (ks.length){
     for (var n = 0; n < ks.length; n++) if (!okSpace(ks[n])){ say(ks[n] + (lookup(ks[n]) ? ' は空きの机です（サークルの配置がありません）' : ' は ' + D.title + ' の配置に見つかりません'), 'err'); return; }
-    ks.forEach(function(kk){ addItem(kk, memo, auto); done.push(kk); });
+    ks.forEach(function(kk){ done.push(addItem(kk, memo, auto)); });
     return finishReg(done, '');
   }
   var xid = parseX(raw);
   if (!xid){ say('「' + raw + '」はスペース番号（例: む56b・Ｏ39b）か X のアカウント（@id）・投稿の URL の形で入れてください', 'err'); return; }
   var post = parsePost(raw), keys = post && !post.id ? null : xIndex[xid.toLowerCase()];
-  if (keys){ keys.forEach(function(kk){ addItem(kk, memo); done.push(kk); }); return finishReg(done, '@' + xid + ' → '); }
+  if (keys){ keys.forEach(function(kk){ done.push(addItem(kk, memo)); }); return finishReg(done, '@' + xid + ' → '); }
   if (post) return regFromPost(post, memo);
   say('@' + xid + ' は ' + EVENT + ' の一覧に見つかりません（X の投稿の URL を貼ると、表示名や投稿の文のスペース番号を読みます。番号でも入れられます）', 'err');
 });
