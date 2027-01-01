@@ -276,7 +276,9 @@ test('ほかの催しの名前が番号の後ろ・西や南のホール・地�
 test('「お隣は○○さん」で、隣の別のサークルの机を登録しない。同じサークルの2机は今までどおり', () => {
   const two = { ok, circleName: (k) => ({ あ01a: '見本堂', あ01b: '見本屋', む56a: '大きい堂', む56b: '大きい堂' })[k] || '', penIndex: {}, event: 158 };
   const r = L.pickSpace('見本', 'お隣は あ01a さん！自分は あ01b です', two);
-  assert.equal(r.k, null); assert.deepEqual(r.maybe, ['あ01a', 'あ01b']);
+  assert.equal(r.k, 'あ01b');   // お隣と書いた番号は外し、本人の机に決まる（2027-01-02）
+  const r2 = L.pickSpace('見本', 'あ01a と あ01b です', two);
+  assert.equal(r2.k, null); assert.deepEqual(r2.maybe, ['あ01a', 'あ01b']);
   assert.equal(L.pickSpace('見本', 'む56a・む56b の2スペース', two).k, 'む56a');
 });
 
@@ -296,4 +298,20 @@ test('端末の控え: 新しいページは、その logic.js を控えられ�
   await open(); assert.equal(await kept.get(home).clone().text(), page(2)); assert.ok(kept.has(home + 'logic.js?v=2'));
   net = async () => new Response('混み合っています', { status: 503 });
   assert.equal(await open(), page(2));
+});
+
+// 2027-01-02 の通し読み（2回目）
+test('友人・委託先の番号と、表示名の作家の机と違う番号は、本人の机として登録しない', () => {
+  const ask = { ...ctx, event: 158, eastOnly: true }, go = (n, t) => L.pickSpace(n, t, ask) || {};
+  const r = go('見本', '友人の す28a さんに新刊を委託しています！'); assert.ok(!r.k); assert.deepEqual([...r.maybe], ['す28a']);
+  assert.equal(go('見本', 'スペースは あ01b です！見本書房（す28a）さんにも委託').k, 'あ01b');
+  assert.equal(go('かなめなか', '友人の す28a に委託').k, 'あ02a');
+  assert.ok(!go('かなめなか', '東2 す28a です').k, '作家名の机と食い違えば聞く');
+  assert.equal(go('かなめなか', '東1 あ02a です').k, 'あ02a');
+});
+
+test('年つき・点区切りの日付、「ティア159」、インテックス大阪、「好きな2Bの」を、この回の机と読まない', () => {
+  const ask = { ok, circleName: () => '', penIndex: {}, event: 158, eastOnly: true }, go = (t) => (L.pickSpace('見本', t, ask) || {}).k || null;
+  for (const t of ['2026/12/31(木) 東ヒ12b', '12.31 東ヒ12b', 'COMITIA158お疲れ様でした！次回ティア159は東2 む12b', '1/10 インテックス大阪 6号館A む12b', '好きな2Bのイラスト描きました', '新しい2Bの鉛筆']) assert.equal(go(t), null, t);
+  for (const t of ['通販は2026/12/31まで！東2 む56b', 'スペースは む56b', '当日は む56b', '東2む56b']) assert.equal(go(t), 'む56b', t);
 });

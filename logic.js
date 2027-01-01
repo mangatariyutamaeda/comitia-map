@@ -51,11 +51,14 @@ var LABEL = /(?:(?:すぺーす|ぶーす|配置|場所)(?:番号)?[】」]?\s*(
 
 // 番号の前にいちばん近い催しの名前が、この回（n）でないか（at は番号より前・カタカナはひらがなにそろえた形）。改行や「。」をまたいで見る。
 // 「【C107】（改行）東ヒ12b」「関西コミティア76 D-12a」「文学フリマ東京41 そ-23」「次回COMITIA159は む12b」を、この回の別の人の机に登録していた（2027-01-01）
-var EVENTS = /(?:^|[^a-z])c1\d\d(?!\d)|こみけ(?:っと)?|こみっくまーけっと|[冬夏]こみ|(?:^|[^\d\/])12(?:\/|月)(?:2[89]|3[01])(?!\d)日?|(?:関西|名古屋|みちのく|北海道|九州)こみてぃあ(?!\s*\d)|[1-4]日目|文学ふりま|文ふり|j\.?庭|例大祭|すぱこみ|すーぱーこみっくしてぃ|こみっくしてぃ|(?:comitia|こみてぃあ)\s*(\d{2,3})(?!\d)/ig;
+var EVENTS = /(?:^|[^a-z])c1\d\d(?!\d)|こみけ(?:っと)?|こみっくまーけっと|[冬夏]こみ|(?:^|[^\d\/.]|20\d\d[\/.年])12(?:[\/.]|月)(?:2[89]|3[01])(?!\d)日?|いんてっくす大阪|(?:関西|名古屋|みちのく|北海道|九州)こみてぃあ(?!\s*\d)|[1-4]日目|文学ふりま|文ふり|j\.?庭|例大祭|すぱこみ|すーぱーこみっくしてぃ|こみっくしてぃ|(?:comitia|(?:こみ)?てぃあ)\s*(\d{2,3})(?!\d)/ig;
 // 番号のすぐ後ろに書いた催しの名前（「東ヒ12b（C107）」「東ヒ12b です！冬コミ2日目」）。この回の名前も文にあれば見ない。「東2 む56b です！C107の新刊も」は前の回に触れただけ（2027-01-02）
 var AFTER = /^[^\n]{0,12}?(?:(?:^|[^a-z])c1\d\d(?!\d)|こみけ|こみっくまーけっと|[冬夏]こみ)(?!\s*\d{0,3}\s*(?:の(?:新刊|既刊|本)|で(?:出し|頒布し|発行し)|[はもに]?[^\n。!]{0,8}(?:お疲れ|おつかれ|ありがと|も(?:出|参加))))/i;
 // 番号の直前の 西・南・北（東ホールだけの回では、ほかの催しの番号）
 var WEST = /(?:^|[^一-鿿]|[土日]曜?)[西南北]\s*\d?\s*(?:ほーる)?[\s「(【『]*$/;
+// 友人・お隣・委託先の番号（「友人の す28a さん」「雪洞書房（す28a）さんにも委託」）。本人の机として登録していた（2027-01-02）
+var FRIEND = /(?:友人|友達|ともだち|お?隣|おとなり)(?:の|は|が)?[^\n。！!、]{0,10}$/;
+var FRIEND_AFTER = /^\s*[)」】』]?\s*(?:さん|様|さま)?(?:に|で|へ|にて|にも|でも)?\s*(?:新刊を?|本を?)?\s*委託|^\s*[)」】』]?\s*(?:さん|様|さま)/;
 function saysHere(s, n){ return !!n && new RegExp('(?:comitia|こみてぃあ|てぃあ)\\s*' + n + '(?!\\d)', 'i').test(s); }
 function elsewhere(at, n){
   var m, other = false; EVENTS.lastIndex = 0;
@@ -63,7 +66,7 @@ function elsewhere(at, n){
     var tail = at.slice(EVENTS.lastIndex);
     if (m[1] && /^\s*[円部冊枚人種]/.test(tail)) continue;
     // 締切・入稿の日付（「通販は12/31まで！」「12/29に入稿しました」）は、催しの日ではない（2027-01-02）
-    if (/12(?:\/|月)\d\d日?$/.test(m[0]) && /^\s*(?:\([月火水木金土日]\))?\s*(?:まで|(?:に|で)?\s*(?:入稿|脱稿|発送|〆|締))/.test(tail)) continue;
+    if (/12(?:[\/.]|月)\d\d日?$/.test(m[0]) && /^\s*(?:\([月火水木金土日]\))?\s*(?:まで|(?:に|で)?\s*(?:入稿|脱稿|発送|〆|締))/.test(tail)) continue;
     // 前の回に触れただけ（「C107の新刊も」「冬コミありがとうございました！」）
     if (/^\s*\d{0,3}\s*(?:の(?:新刊|既刊|本)|で(?:出し|頒布し|発行し)|[はもに]?[^\n。!]{0,8}(?:お疲れ|おつかれ|ありがと))/.test(tail)) continue;
     other = m[1] ? !!n && m[1] !== String(n) : true;
@@ -87,7 +90,7 @@ function findSpaces(text, ok, n, eastOnly){
     var at = s.slice(0, m.index + m[1].length), labeled = LABEL.test(at), joint = /[はのとにへもや]/.test(m[2]);
     if (COMIKET.test(at)) continue;   // 「C107 東ヒ12b」はコミケの番号
     // 「ニーアの2B本」「新刊は3！」「既刊1と2、」は、前の言葉につながった助詞と数。サークル名の裏付けがあるときだけ番号と読む（2027-01-01）
-    var weak = joint && !labeled && /[ぁ-ゖ一-鿿0-9]/.test(m[1]), two = /^ab(?![A-Za-z])/i.test(s.slice(m.index + m[0].length));
+    var weak = (joint || (!!m[4] && m[3].length === 1)) && !labeled && /[ぁ-ゖ一-鿿0-9]/.test(m[1]), two = /^ab(?![A-Za-z])/i.test(s.slice(m.index + m[0].length));
     if (!m[4] && !two){
       // 「A5 40P」「B5/32p」は本の大きさ。a/b の無い A4〜A6・B4〜B6 は机の番号と読まない（別のブースを登録していた・2026-12-29）
       if (/^[ab]$/i.test(m[2]) && /^[456]$/.test(m[3])) continue;
@@ -111,7 +114,7 @@ function findSpaces(text, ok, n, eastOnly){
     }
     // 「コミティア158と46b」「サークルは06aです」は、言葉のつなぎかもしれない番号。2桁と a/b まで書いてあれば、捨てずに聞く（「鉛筆は2Bです」は数・2027-01-01）
     var ask = weak && !!m[4] && joint && m[3].length === 2 && /^\s*(?:です|に|で|$|[\n、。!])/.test(s.slice(m.index + m[0].length));
-    out.push({k: k, ab: !!m[4], label: labeled, weak: weak, ask: ask, other: elsewhere(at, n) || (!!eastOnly && WEST.test(at)) || (!saysHere(s, n) && AFTER.test(s.slice(m.index + m[0].length))), tok: m[0].slice(m[1].length)});
+    out.push({k: k, friend: FRIEND.test(at) || FRIEND_AFTER.test(s.slice(m.index + m[0].length)), ab: !!m[4], label: labeled, weak: weak, ask: ask, other: elsewhere(at, n) || (!!eastOnly && WEST.test(at)) || (!saysHere(s, n) && AFTER.test(s.slice(m.index + m[0].length))), tok: m[0].slice(m[1].length)});
   }
   return out;
 }
@@ -163,6 +166,9 @@ function pickSpace(name, text, ctx){
   // ほかの催しの番号らしいものは、そのブースのサークル名が文にあるときだけ採る。無ければ登録せずに聞く
   var away = cands.filter(function(c){ return c.other && !c.named && !c.weak; })[0];
   cands = cands.filter(function(c){ return !c.other || c.named; });
+  // 友人・お隣の番号は、表示名がそのブースのサークルと合うときだけ本人の机。ほかに番号も作家名の手がかりも無ければ、登録せずに聞く
+  var friend = cands.filter(function(c){ return c.friend && !(c.ab ? [c.k] : [c.k + 'a', c.k + 'b']).some(function(k){ return sameName(name, ctx.circleName(k)); }); });
+  cands = cands.filter(function(c){ return friend.indexOf(c) < 0; });
   var weak = cands.filter(function(c){ return c.weak && c.score < 3 && c.from === '表示名'; });   // 投稿の文の「R18」は年齢なので、聞く理由にしない
   var ask = cands.filter(function(c){ return c.ask; })[0];
   cands = cands.filter(function(c){ return !c.weak || c.score >= 3; });   // 英字＋数字だけの番号は、そのサークル名が文にあるときだけ
@@ -179,7 +185,7 @@ function pickSpace(name, text, ctx){
     if (hit && hit.k && weak.length && !weak.some(function(c){ return hit.all.some(function(k){ return k.slice(0, 3) === c.k; }); })) return {k: null, maybe: hit.all.concat(weak[0].k)};
     // 表示名の「名前@R40」だけで、文に何も無いときは番号として採る（年齢やページ数を @ のうしろには書かない）
     if (!hit || !hit.k){ var at = weak.filter(function(c){ return new RegExp('[@＠]\\s*' + c.tok.replace(/[^A-Za-z0-9]/g, '.')).test(String(name).normalize('NFKC')); })[0]; if (at) return at; }
-    return hit || (ask ? {k: null, maybe: [ask.k]} : away ? {k: null, maybe: [away.k], other: true} : null);
+    return hit || (ask ? {k: null, maybe: [ask.k]} : away ? {k: null, maybe: [away.k], other: true} : friend.length ? {k: null, maybe: [friend[0].k]} : null);
   }
   cands.sort(function(a, b){ return b.score - a.score; });
   // 同じくらいそれらしい番号が離れた机に2つあれば、先に書いてあるほうに決めない（「友人の新刊は あ01a で委託、私は む56b です」・2027-01-01）
@@ -188,6 +194,12 @@ function pickSpace(name, text, ctx){
   // 隣どうしでも別のサークルなら聞く（「お隣は あ01a さん！自分は あ01b です」で隣の人を登録していた・2027-01-02）
   var side2 = cands.filter(function(c){ return c.ab && cands[0].ab && c.k !== cands[0].k && c.score === cands[0].score && ctx.circleName(c.k) !== ctx.circleName(cands[0].k); })[0];
   if (side2) return {k: null, maybe: [cands[0].k, side2.k]};
+  // 表示名がほかの机の作家名とぴったり同じなら、文の番号は友人のものかもしれない。登録せずに聞く（2027-01-02）
+  if (!cands[0].named || cands[0].from !== '表示名'){
+    var pen = [];
+    String(name || '').split(/[@＠\/／|｜、,，]+/).some(function(part){ var ks = ctx.penIndex[normName(part)]; if (!ks || ks.length > 2) return false; pen = ks; return true; });
+    if (pen.length && !pen.some(function(k){ return k.slice(0, 3) === cands[0].k.slice(0, 3); }) && !sameName(name, ctx.circleName(cands[0].k))) return {k: null, maybe: [cands[0].k].concat(pen)};
+  }
   // 「東3 あ56」のように a/b が無くても、表示名が片方のサークルとだけ合えばその a/b に決める（隣のサークルの X が並んでいた・2027-01-01）
   var top = cands[0], side = top.ab ? [] : ['a', 'b'].filter(function(x){ return ctx.ok(top.k + x) && sameName(name, ctx.circleName(top.k + x)); });
   if (side.length === 1) top.k += side[0];
