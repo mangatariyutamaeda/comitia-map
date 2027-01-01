@@ -199,7 +199,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 </div>
 
 <script src="spaces.js"></script>
-<script src="logic.js?v=6"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
+<script src="logic.js?v=7"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
 <script>
 (function(){
 'use strict';
@@ -532,15 +532,25 @@ function hallName(id){ var h = D.halls.filter(function(x){ return x.id === id; }
 function areaName(o){ var v = VIEWS[+viewForPoint(o.hall, o).slice(1)]; return v ? v.name : hallName(o.hall); }
 
 // ---- 登録・消す ----
+// その机が1つのサークルのものか（a と b が同じサークル・片方が空き）
+function oneCircle(d){
+  var l = ['a', 'b'].map(function(x){ return d + x; }).filter(function(k){ return spaces[k] && !spaces[k].e; });
+  return l.length < 2 || (!!autoMemo(l[0]) && autoMemo(l[0]) === autoMemo(l[1]));
+}
 function autoMemo(k){ var c = circleOf(k); return c ? c.name : ''; }
 // memo は人が打ったメモ・auto は投稿から読んだ名前。もう登録があるブースのメモを、auto では書き換えない（手で書いたメモが投稿の表示名に変わっていた）
 function addItem(k, memo, auto){
   // 「む56」と「む56b」は同じ机。2件にしない（片方を「行った」にしても、もう片方が残っていた・2027-01-01）
-  if (!/[ab]$/.test(k)){ if (findItem(k) < 0) k = findItem(k + 'a') >= 0 ? k + 'a' : findItem(k + 'b') >= 0 ? k + 'b' : k; }
-  else if (findItem(k) < 0 && findItem(k.slice(0, -1)) >= 0){ var bare = items[findItem(k.slice(0, -1))]; if (bare.memo === autoMemo(bare.k)) bare.memo = ''; bare.k = k; }
+  // ただし a と b が別のサークルの机では、どちらのことか分からないのでまとめない（別の人のメモを書き換えていた・2027-01-01 の読み直し）
+  var d0 = k.replace(/[ab]$/, ''), joined = false;
+  var bare0 = items[findItem(d0)], blank = k !== d0 && bare0 && bare0.memo === autoMemo(d0);   // 名前だけ入れた「む56」に「む56b」を足したときは、む56b に決める
+  if (findItem(k) < 0 && (blank || oneCircle(d0))){
+    if (k === d0){ var has = findItem(k + 'a') >= 0 ? k + 'a' : findItem(k + 'b') >= 0 ? k + 'b' : ''; if (has){ k = has; joined = true; } }
+    else if (findItem(d0) >= 0){ var bare = items[findItem(d0)]; if (bare.memo === autoMemo(bare.k)) bare.memo = ''; bare.k = k; joined = true; }
+  }
   var i = findItem(k), m = memo || auto || autoMemo(k);
   if (memo) delete drafts[k];
-  if (i >= 0){ if (memo) items[i].memo = memo; else if (!items[i].memo) items[i].memo = m; }
+  if (i >= 0){ if (memo) items[i].memo = joined ? CL.mergeBack({k: k, memo: memo}, {memo: items[i].memo}, autoMemo(k)).memo : memo; else if (!items[i].memo) items[i].memo = m; }
   else items.push({k: k, memo: m, done: false, t: Date.now()});
   save(); refresh();
   return k;

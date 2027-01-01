@@ -39,7 +39,8 @@ function parsePost(raw){
 function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s　・.\-_]/g, ''); }
 
 // 番号の直前に来る言葉（カタカナはひらがなにそろえたあとの形）
-var COMIKET = /(?:^|[^A-Za-z])c1\d\d(?!\d)(?:(?!comitia|こみてぃあ|てぃあ)[^\n]){0,24}$/i;
+// 「C107の新刊も持っていきます！東2 む56b」「C107で出した本の再販 東2 む56b」は、前の回に触れただけ（2027-01-01）
+var COMIKET = /(?:^|[^A-Za-z])c1\d\d(?!\d)(?!\s*(?:の(?:新刊|既刊|本)|で(?:出し|頒布し|発行し)))(?:(?!comitia|こみてぃあ|てぃあ)[^\n!。]){0,24}$/i;
 var LABEL = /(?:(?:すぺーす|ぶーす|配置|場所)(?:番号)?[】」]?\s*(?:は|の)?\s*(?:no)?[\s.:「【『(→]*|[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*(?:は|の)?[\s:「(【『→]*)$/i;
 
 // 文の中からスペース番号を拾う（ひらがな・カタカナ・英字＋数字1〜2桁＋a/b。a/b 無しも）
@@ -79,7 +80,9 @@ function findSpaces(text, ok){
       // 「東1【R18】新刊」のかっこは年齢の印。「スペース【R18】」「東2【O39】」は番号
       weak = weak || /[A-Za-z]/.test(m[2]) && (!label || (/^r1[58]$/i.test(m[2] + m[3]) && /[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*[【『(「]\s*$/.test(s.slice(0, m.index + m[1].length))));
     }
-    out.push({k: k, ab: !!m[4], label: labeled, weak: weak, tok: m[0].slice(m[1].length)});
+    // 「コミティア158と46b」「サークルは06aです」は、言葉のつなぎかもしれない番号。2桁と a/b まで書いてあれば、捨てずに聞く（「鉛筆は2Bです」は数・2027-01-01）
+    var ask = weak && !!m[4] && joint && m[3].length === 2 && /^\s*(?:です|に|で|$|[\n、。!])/.test(s.slice(m.index + m[0].length));
+    out.push({k: k, ab: !!m[4], label: labeled, weak: weak, ask: ask, tok: m[0].slice(m[1].length)});
   }
   return out;
 }
@@ -107,7 +110,13 @@ function nextTo(a, b){ return a.charAt(0) === b.charAt(0) && Math.abs(parseInt(a
 // 投稿に書いてある回が、この地図の回（n）と違えばその番号。回が書いていない・この回も書いてあるなら空（次の回の机をこの回のブースに登録していた・2027-01-01）
 function otherEvent(text, n){
   var re = /(?:comitia|コミティア|ティア)\s*(\d{3})(?!\d)/ig, s = String(text || '').normalize('NFKC'), m, other = '';
-  while ((m = re.exec(s))){ if (m[1] === String(n)) return ''; other = other || m[1]; }
+  while ((m = re.exec(s))){
+    if (m[1] === String(n)) return '';
+    var tail = s.slice(re.lastIndex);
+    if (/^\s*[円部冊枚人種]/.test(tail)) continue;   // 「コミティア 500円の新刊」「ティア 300部」は値段と数（2027-01-01）
+    if (+m[1] < n && /^\s*(?:の(?:新刊|既刊|本)|で(?:出し|頒布し|発行し))/.test(tail)) continue;   // 「COMITIA157で出した本も持っていきます」は前の回に触れただけ
+    other = other || m[1];
+  }
   return other;
 }
 
@@ -123,6 +132,7 @@ function pickSpace(name, text, ctx){
     if ((c.ab ? [c.k] : [c.k, c.k + 'a', c.k + 'b']).some(function(k){ var cn = normName((ctx.circleName(k) || '').replace(/（[^（）]*）\s*$/, '')); return cn.length >= 2 && nt.indexOf(cn) >= 0; })) c.score += 3;
   });
   var weak = cands.filter(function(c){ return c.weak && c.score < 3 && c.from === '表示名'; });   // 投稿の文の「R18」は年齢なので、聞く理由にしない
+  var ask = cands.filter(function(c){ return c.ask; })[0];
   cands = cands.filter(function(c){ return !c.weak || c.score >= 3; });   // 英字＋数字だけの番号は、そのサークル名が文にあるときだけ
   if (!cands.length){
     // 番号が無いとき: 表示名のどこかが一覧の作家名と同じなら当てる
@@ -137,7 +147,7 @@ function pickSpace(name, text, ctx){
     if (hit && hit.k && weak.length && !weak.some(function(c){ return hit.all.some(function(k){ return k.slice(0, 3) === c.k; }); })) return {k: null, maybe: hit.all.concat(weak[0].k)};
     // 表示名の「名前@R40」だけで、文に何も無いときは番号として採る（年齢やページ数を @ のうしろには書かない）
     if (!hit || !hit.k){ var at = weak.filter(function(c){ return new RegExp('[@＠]\\s*' + c.tok.replace(/[^A-Za-z0-9]/g, '.')).test(String(name).normalize('NFKC')); })[0]; if (at) return at; }
-    return hit;
+    return hit || (ask ? {k: null, maybe: [ask.k]} : null);
   }
   cands.sort(function(a, b){ return b.score - a.score; });
   // 同じくらいそれらしい番号が離れた机に2つあれば、先に書いてあるほうに決めない（「友人の新刊は あ01a で委託、私は む56b です」・2027-01-01）

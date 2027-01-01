@@ -190,3 +190,29 @@ test('表示名の空白: 「姓 名」は詰めて照らす。切れ端だけ�
   assert.equal(p('井上 岳＠コミティア158').k, 'Ｒ40b');
   const c = p('井上 花子'); assert.equal(c.k, null); assert.ok(c.maybe.includes('も15b'));
 });
+
+test('きょうの直しの読み直し: 前の回に触れただけの投稿・値段や部数・つなぎの言葉のあとの番号（2027-01-01）', () => {
+  const read = (t) => { const c = L.pickSpace('山田', t, { ok, circleName: () => '', penIndex: {} }); return c && (c.k || [...c.maybe].join('/')); };
+  for (const t of ['COMITIA157で出した本も持っていきます！東2 む56b です', 'コミティア 500円の新刊、東2 む56b', 'ティア 300部刷りました 東2 む56b', 'C107の新刊も持っていきます！東2 む56b', 'C107で出した本の再販あります 東2む56b']) {
+    assert.equal(L.otherEvent(t, 158), '', t); assert.equal(read(t), 'む56b', t);
+  }
+  assert.equal(L.otherEvent('COMITIA157 東2 む56b で参加します', 158), '157');
+  for (const t of ['コミティア158と46b', '当日と46bにいます', '明日と46bです']) assert.equal(read(t), 'と46b', t);
+  assert.ok(!L.pickSpace('山田', '明日と46bです', { ok, circleName: () => '', penIndex: {} }).k, '決めずに聞く');
+});
+
+test('ブースの登録: a と b が別のサークルの机はまとめない。同じサークルならメモを両方残す（2027-01-01 の読み直し）', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
+  const run = (circles, items, calls) => {
+    const c = { CL: L, circles, spaces: { む56a: {}, む56b: {} }, items, drafts: {}, save() {}, refresh() {}, Date, String };
+    vm.createContext(c);
+    vm.runInContext(html.slice(html.indexOf('function circleOf('), html.indexOf('\n}\n', html.indexOf('function circleOf(')) + 3) + '\nfunction findItem(k){ for (var i = 0; i < items.length; i++) if (items[i].k === k) return i; return -1; }\n' + cut('// その机が1つのサークルのものか', 'var lastRemoved'), c);
+    calls.forEach((a) => c.addItem(...a)); return c.items.map((x) => x.k + ':' + x.memo);
+  };
+  const two = { む56a: ['反芻志向'], む56b: ['赤い氷'] }, one = { む56a: ['同じ'], む56b: ['同じ'] };
+  assert.deepEqual(run(two, [{ k: 'む56a', memo: 'Aの新刊' }], [['む56', '差し入れ']]), ['む56a:Aの新刊', 'む56:差し入れ']);
+  assert.deepEqual(run(two, [{ k: 'む56', memo: '佐藤' }], [['む56b', '', '鈴木']]), ['む56:佐藤', 'む56b:鈴木']);
+  assert.deepEqual(run(two, [{ k: 'む56', memo: 'a: 反芻志向／b: 赤い氷' }], [['む56b', '']]), ['む56b:赤い氷']);
+  assert.deepEqual(run(one, [{ k: 'む56a', memo: 'Aの新刊' }], [['む56', '差し入れ']]), ['む56a:差し入れ／Aの新刊']);
+  assert.deepEqual(run(one, [{ k: 'む56', memo: '佐藤' }], [['む56b', '', '鈴木']]), ['む56b:佐藤']);
+});
