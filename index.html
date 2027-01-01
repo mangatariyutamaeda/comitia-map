@@ -251,11 +251,18 @@ var circles = D.circles || {};
 var xIndex = {};
 Object.keys(circles).forEach(function(k){ var x = circles[k][1]; if (x){ var l = x.toLowerCase(); (xIndex[l] = xIndex[l] || []).push(k); } });
 function circleOf(k){
-  if (circles[k]) return {name: circles[k][0], x: circles[k][1] || ''};
+  if (circles[k]) return {name: circles[k][0], xs: circles[k][1] ? [['', circles[k][1]]] : []};
   var a = circles[k + 'a'], b = circles[k + 'b'];
   if (!a && !b) return null;
-  if (a && b && a[0] === b[0]) return {name: a[0], x: a[1] || b[1] || ''};
-  return {name: [a ? 'a: ' + a[0] : '', b ? 'b: ' + b[0] : ''].filter(Boolean).join('／'), x: (a && a[1]) || (b && b[1]) || ''};
+  if (a && b && a[0] === b[0]) return {name: a[0], xs: a[1] || b[1] ? [['', a[1] || b[1]]] : []};
+  // a と b が別のサークルなら、どちらの X かを付けて両方出す（b の人のブースに a の人の X が並んでいた・2027-01-01）
+  return {name: [a ? 'a: ' + a[0] : '', b ? 'b: ' + b[0] : ''].filter(Boolean).join('／'), xs: [['a: ', a && a[1]], ['b: ', b && b[1]]].filter(function(v){ return v[1]; })};
+}
+function putX(to, c, tail){
+  (c ? c.xs : []).forEach(function(v){
+    to.appendChild(document.createTextNode(' ' + v[0]));
+    var l = document.createElement('a'); l.href = 'https://x.com/' + encodeURIComponent(v[1]); l.target = '_blank'; l.rel = 'noopener'; l.textContent = '@' + v[1] + tail; to.appendChild(l);
+  });
 }
 function views(){ var v = []; D.halls.forEach(function(h){ (h.views || [[h.name].concat(h.bounds)]).forEach(function(x){ v.push({name: x[0], hall: h.id, box: [x[1], x[2], x[3], x[4]]}); }); }); return v; }
 var VIEWS = views();
@@ -510,7 +517,8 @@ function showSheet(k){
   var sh = $('sheet'); sh.innerHTML = '';
   var t = document.createElement('div'); t.className = 't';
   var tt = document.createElement('span'); tt.textContent = k + (it ? (it.done ? '・行った' : '・登録ずみ') : ''); t.appendChild(tt);
-  if (o.ab && spaces[o.block + o.no + (o.ab === 'a' ? 'b' : 'a')]){
+  // a/b なしで登録した机でも、a と b が別のサークルなら選べるようにする（隣のサークルを地図から足せなかった・2027-01-01）
+  if (o.ab ? spaces[o.block + o.no + (o.ab === 'a' ? 'b' : 'a')] : !oneCircle(k)){
     var ab = document.createElement('span'); ab.className = 'ab';
     ['a', 'b'].forEach(function(x){ var b = btn(x, '', function(){ showSheet(o.block + o.no + x); }); b.setAttribute('aria-pressed', String(o.ab === x)); b.setAttribute('aria-label', o.block + o.no + x + ' に切り替える'); ab.appendChild(b); });
     t.appendChild(ab);
@@ -520,7 +528,7 @@ function showSheet(k){
   if (o.e) cd.textContent = 'この机はサークルの配置なし';
   else if (c){
     cd.appendChild(document.createTextNode('一覧: ' + c.name));
-    if (c.x){ cd.appendChild(document.createTextNode(' ')); var a = document.createElement('a'); a.href = 'https://x.com/' + encodeURIComponent(c.x); a.target = '_blank'; a.rel = 'noopener'; a.textContent = '@' + c.x + ' を X で開く'; cd.appendChild(a); }
+    putX(cd, c, ' を X で開く');
   }
   sh.appendChild(cd);
   var inp = document.createElement('input'); inp.placeholder = 'メモ（空なら一覧の名前）'; inp.value = k in drafts ? drafts[k] : it ? it.memo : ''; inp.setAttribute('aria-label', '名前のメモ');
@@ -669,8 +677,16 @@ $('regForm').addEventListener('submit', function(e){
   var done = [];
   if (ks.length){
     for (var n = 0; n < ks.length; n++) if (!okSpace(ks[n])){ say(ks[n] + (lookup(ks[n]) ? ' は空きの机です（サークルの配置がありません）' : ' は ' + D.title + ' の配置に見つかりません'), 'err'); return; }
+    var isNew = findItem(ks[0]) < 0;
     ks.forEach(function(kk){ done.push(addItem(kk, memo, auto)); });
-    return finishReg(done, '');
+    finishReg(done, '');
+    // 前に読んだ投稿の名前（メモの欄に残っている）で登録したとき。別の人のブースの番号を打ったのかもしれないので、一覧の名前も見せて1回で替えられるようにする（2027-01-01）
+    var it1 = items[findItem(done[0])], own1 = autoMemo(done[0]);
+    if (isNew && !memo && auto && own1 && it1 && it1.memo === auto && !CL.sameName(auto, own1)) say(done.join('・') + ' を「' + auto + '」で登録しました（一覧では ' + own1 + '）', 'ok', '一覧の名前にする', function(){
+      done.forEach(function(kk){ var x = items[findItem(kk)]; if (x && x.memo === auto) x.memo = autoMemo(kk); delete drafts[kk]; });
+      save(); refresh(); showSheet(done[0]); say(done.join('・') + ' を一覧の名前にしました');
+    });
+    return;
   }
   var xid = parseX(raw);
   if (!xid){ say('「' + raw + '」はスペース番号（例: む56b・Ｏ39b）か X のアカウント（@id）・投稿の URL の形で入れてください', 'err'); return; }
@@ -698,7 +714,7 @@ function renderList(){
     var sp = document.createElement('div'); sp.className = 'sp'; sp.textContent = it.k + (o ? '（' + areaName(o) + '）' : ''); main.appendChild(sp);
     var m = document.createElement('div'); m.className = 'memo';
     m.appendChild(document.createTextNode(it.memo || ''));
-    if (c && c.x){ m.appendChild(document.createTextNode(' ')); var a = document.createElement('a'); a.href = 'https://x.com/' + encodeURIComponent(c.x); a.target = '_blank'; a.rel = 'noopener'; a.textContent = '@' + c.x; m.appendChild(a); }
+    putX(m, c, '');
     main.appendChild(m);
     row.appendChild(main);
     row.appendChild(btn(it.done ? '戻す' : '行った', '', function(){ it.done = !it.done; save(); refresh(); }));

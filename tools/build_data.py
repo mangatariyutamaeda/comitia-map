@@ -2,7 +2,8 @@
 """COMITIA の配置（スペースの位置）を spaces.js に書き出す。
 
 次の会に入れ替えるとき:
-  1. 下の EVENT と EVENT_INFO を書き換える（会の番号はここ1か所）
+  1. 下の EVENT と EVENT_INFO を書き換える（会の番号はここ1か所）。HALLS（エリアのタブの範囲・入口などの位置）も、
+     その会の配置図を見て直す（机がどのタブにも入らないと止まる。出てくるエリアごとの数を配置図と見比べる）
   2. コミティア WEBカタログ https://comitia-webcatalog.net/map をブラウザで1回開き、
      読み込まれた const/<hash>.js（var c1 = ... のほう）と、公式の参加サークル一覧
      https://www.comitia.co.jp/history/<会>list_sp.html を手元に保存する（リポジトリには入れない）
@@ -72,7 +73,7 @@ def main():
         m = re.match(r'\s*<a href="([^"]*)"[^>]*>(.*?)</a>\s*$', cell, re.S)
         url, text = (m.group(1), m.group(2)) if m else ("", cell)
         text = html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
-        xm = re.search(r"(?:twitter|x)\.com/(?:#!/)?@?([A-Za-z0-9_]{1,15})", url, re.I)
+        xm = re.search(r"(?:^|[^A-Za-z0-9\-])(?:twitter|x)\.com/(?:#!/)?@?([A-Za-z0-9_]{1,15})", url, re.I)
         xid = xm.group(1) if xm and xm.group(1).lower() not in X_NOT_ID else ""
         nx += 1 if xid else 0
         circles[sp] = [text, xid] if xid else [text]
@@ -103,6 +104,18 @@ def main():
         pad = 60
         halls.append({"id": hid, "name": info["name"], "views": info["views"], "labels": info["labels"], "areas": info["areas"],
                       "bounds": [min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad]})
+    area = {}
+    lost = []
+    for s, k in zip(sps, keys):
+        cx, cy = s[4] + s[6] / 2, s[5] + s[7] / 2
+        v = next((v[0] for v in HALLS[s[0]]["views"] if v[1] <= cx <= v[3] and v[2] <= cy <= v[4]), None)
+        if v is None:
+            lost.append(k)
+        else:
+            area[v] = area.get(v, 0) + 1
+    if lost:
+        sys.exit(f"止めた: どのエリアのタブにも入らない机が {len(lost)} ある（HALLS の範囲を、この会の配置図に合わせて直す）: {lost[:5]}")
+    print("エリアごとの数（配置図と見比べる）: " + "・".join(f"{n} {c}" for n, c in area.items()))
     data = dict(EVENT_INFO, halls=halls, spaces=sps, circles=circles, count=len(wspaces), count_x=nx)
     with open(a.out, "w", encoding="utf-8") as f:
         f.write("// 自動生成（tools/build_data.py）。位置のもと: コミティア WEBカタログ COMITIA%d\n" % EVENT)

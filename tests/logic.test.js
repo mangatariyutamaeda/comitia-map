@@ -109,7 +109,7 @@ test('英字＋数字だけのもの（R18・P24・B2）は、裏付けが無け
   assert.equal(pick('だれか', 'COMITIA158 スペースは む56 です。R18 28P'), 'む56');
   assert.equal(pick('だれか', 'スペース「R18」にいます'), 'Ｒ18');
   assert.equal(pick('だれか', 'R18a にいます'), 'Ｒ18a');
-  assert.equal(pick('Auspicia-妖精の棲む森-', 'R18、新刊あり'), 'Ｒ18');
+  assert.equal(pick('Auspicia-妖精の棲む森-', 'R18、新刊あり'), 'Ｒ18b'); // b だけがこの名前のサークル（2027-01-01 a/b も決める）
   assert.equal(pick('かなめなか', '新刊【R18】28P'), 'あ02a'); // 作家名の照合に進む
 });
 
@@ -232,4 +232,33 @@ test('ほかの催しの番号は登録せずに聞く。この回の番号が�
 test('端末の控え（sw.js）の logic.js の番号は、画面が読む番号と同じ（2027-01-01）', () => {
   const read = (f) => /logic\.js\?v=(\d+)/.exec(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'))[1];
   assert.equal(read('sw.js'), read('index.html'));
+});
+
+test('a/b の無い番号は、表示名が片方のサークルとだけ合えば、その a/b に決める（隣の人の X を並べない・2027-01-01）', () => {
+  const ctx = { ok, circleName, penIndex: L.buildPenIndex(D.circles), event: 158 };
+  const b = D.circles['あ56b'][0].match(/（([^（）]*)）\s*$/)[1];
+  assert.equal(L.pickSpace(b, '東3 あ56', ctx).k, 'あ56b');
+  assert.equal(L.pickSpace('だれか', '東3 あ56', ctx).k, 'あ56');
+  assert.equal(L.sameName('だれかさん @zz', 'めいどいんぱんちゅ（山田）'), false);
+  assert.equal(L.sameName('山田@い02b @zz', 'めいどいんぱんちゅ（山田）'), true);
+});
+
+test('データ作りの台本は、どのエリアにも入らない机があれば止まる（2027-01-01）', () => {
+  const { execFileSync } = require('node:child_process');
+  const run = (dx) => execFileSync('python3', ['-B', '-c', `
+import sys, json, os, tempfile
+sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'tools'))})
+import build_data as b
+D = json.loads(open(${JSON.stringify(path.join(__dirname, '..', 'spaces.js'))}, encoding="utf-8").read().split("window.COMITIA_DATA=", 1)[1].rstrip().rstrip(";"))
+b.decode_const = lambda p: [[["C158", s[1], "%02d" % s[2], s[3], 0, 0, s[0], s[4] + ${dx}, s[5], s[6], s[7], s[8]] for s in D["spaces"]]]
+d = tempfile.mkdtemp(); l = os.path.join(d, "l.html")
+rows = "".join("<tr><td>%s</td><td>%s</td></tr>" % (k, '<a href="https://shop.wix.com/mybooks">x</a>') for k in D["circles"])
+open(l, "w", encoding="utf-8").write("<title>158参加サークルリスト</title>" + rows)
+sys.argv = ["x", "--const", "c", "--const-url", "/158_x", "--list", l, "--out", os.path.join(d, "o.js")]
+try: b.main()
+except SystemExit as e: print("止まった", e)
+`], { encoding: 'utf8' });
+  const good = run(0);
+  assert.match(good, /エリアごとの数/); assert.doesNotMatch(good, /止まった/); assert.match(good, /X つき 0 /);
+  assert.match(run(1700), /止まった.*どのエリアのタブにも入らない/);
 });

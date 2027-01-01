@@ -38,6 +38,12 @@ function parsePost(raw){
 
 function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s　・.\-_]/g, ''); }
 
+// 投稿の名前（表示名 @id）が、一覧の名前（サークル名（作家名））と同じ人らしいか
+function sameName(who, listed){
+  var w = normName(who), m = String(listed || '').match(/^(.*?)（([^（）]*)）\s*$/);
+  return [m ? m[1] : listed].concat(m ? m[2].split(/[、,，\/／&＆]/) : []).some(function(p){ var n = normName(p); return n.length >= 2 && w.indexOf(n) >= 0; });
+}
+
 // 番号の直前に来る言葉（カタカナはひらがなにそろえたあとの形）
 // 「C107の新刊も持っていきます！東2 む56b」「C107で出した本の再販 東2 む56b」は、前の回に触れただけ（2027-01-01）
 var COMIKET = /(?:^|[^A-Za-z])c1\d\d(?!\d)(?!\s*(?:の(?:新刊|既刊|本)|で(?:出し|頒布し|発行し)))(?:(?!comitia|こみてぃあ|てぃあ)[^\n!。]){0,24}$/i;
@@ -171,7 +177,11 @@ function pickSpace(name, text, ctx){
   cands.sort(function(a, b){ return b.score - a.score; });
   // 同じくらいそれらしい番号が離れた机に2つあれば、先に書いてあるほうに決めない（「友人の新刊は あ01a で委託、私は む56b です」・2027-01-01）
   var rival = cands.filter(function(c){ return c.score === cands[0].score && !nextTo(c.k, cands[0].k); })[0];
-  return rival ? {k: null, maybe: [cands[0].k, rival.k]} : cands[0];
+  if (rival) return {k: null, maybe: [cands[0].k, rival.k]};
+  // 「東3 あ56」のように a/b が無くても、表示名が片方のサークルとだけ合えばその a/b に決める（隣のサークルの X が並んでいた・2027-01-01）
+  var top = cands[0], side = top.ab ? [] : ['a', 'b'].filter(function(x){ return ctx.ok(top.k + x) && sameName(name, ctx.circleName(top.k + x)); });
+  if (side.length === 1) top.k += side[0];
+  return top;
 }
 
 // 消したブースを戻すとき、もう登録し直してある cur に前の old を重ねる。どちらのメモも捨てない（auto = 自動で入る名前）
@@ -191,7 +201,7 @@ function mergeBackup(now, prev, auto){
   return out;
 }
 
-var api = {normalize: normalize, readSpaces: readSpaces, parseX: parseX, parsePost: parsePost, normName: normName, findSpaces: findSpaces,
+var api = {normalize: normalize, readSpaces: readSpaces, parseX: parseX, parsePost: parsePost, normName: normName, sameName: sameName, findSpaces: findSpaces,
   cleanName: cleanName, buildPenIndex: buildPenIndex, pickSpace: pickSpace, otherEvent: otherEvent, mergeBack: mergeBack, mergeBackup: mergeBackup};
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.ComitiaLogic = api;
