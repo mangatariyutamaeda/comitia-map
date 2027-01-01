@@ -199,7 +199,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 </div>
 
 <script src="spaces.js"></script>
-<script src="logic.js?v=3"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
+<script src="logic.js?v=4"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
 <script>
 (function(){
 'use strict';
@@ -594,29 +594,35 @@ function regFromPost(post, memo){
   var raw0 = $('inSpace').value;
   // 読んでいる間に打ったもの。番号の欄が変わっていれば次のブースの入力なので、欄には触らず、押したときのメモを使う
   function typed(){ var next = $('inSpace').value !== raw0; return {next: next, memo: next ? memo : $('inMemo').value.trim()}; }
+  var who = post.id ? '@' + post.id : '';  // 持ち主の載らない URL（x.com/i/status/…）は、投稿を読めたら入る
   setBusy(true);
-  say('@' + post.id + ' の投稿を読んでいます…', 'ok');
+  say((who || 'X') + ' の投稿を読んでいます…', 'ok');
   jsonp('https://publish.twitter.com/oembed?url=' + encodeURIComponent(post.url) + '&omit_script=1&dnt=true&lang=ja', 8000).then(function(d){
     setBusy(false);
     var now = typed();
     var name = (d && d.author_name) || '', text = tweetText(d && d.html);
+    if (!who){
+      var xid = parseX(d && d.author_url), own = xid && xIndex[xid.toLowerCase()];
+      if (xid) who = '@' + xid;
+      if (own){ own.forEach(function(k){ addItem(k, now.memo); }); finishReg(own, who + ' → ', '', now.next); return; }
+    }
     var c = pickSpace(name, text), maybe = c && !c.k ? '。候補: ' + c.maybe.join(' と ') : '';
     if (c && c.k){
-      var auto = cleanName(name, c.tok) + ' @' + post.id;
+      var auto = cleanName(name, c.tok) + (who ? ' ' + who : '');
       (c.all || [c.k]).forEach(function(k){ addItem(k, now.memo, auto); });
-      finishReg(c.all || [c.k], '@' + post.id + ' の投稿 → ', '・' + c.from + 'から読みました', now.next);
-    } else if (now.next) say('@' + post.id + ' の投稿にスペース番号が見つかりません' + maybe + '。登録していません', 'err');
+      finishReg(c.all || [c.k], (who || 'X') + ' の投稿 → ', '・' + c.from + 'から読みました', now.next);
+    } else if (now.next) say((who || 'X') + ' の投稿にスペース番号が見つかりません' + maybe + '。登録していません', 'err');
     else {
-      $('inSpace').value = ''; $('inMemo').value = now.memo || ((name ? name + ' ' : '') + '@' + post.id);
-      say('スペース番号が見つかりません。番号を入れてください（' + (name || '@' + post.id) + '）' + maybe, 'err');
+      $('inSpace').value = ''; $('inMemo').value = now.memo || (name + ' ' + who).trim();
+      say('スペース番号が見つかりません。番号を入れてください（' + (name || who || '投稿の持ち主も読めませんでした') + '）' + maybe, 'err');
       $('inSpace').focus();
     }
   }, function(){
     setBusy(false);
     var now = typed();
-    if (now.next){ say('@' + post.id + ' の投稿を読めませんでした。登録していません', 'err'); return; }
-    $('inSpace').value = ''; $('inMemo').value = now.memo || ('@' + post.id);
-    say('スペース番号が見つかりません。番号を入れてください（投稿を読めませんでした: @' + post.id + '）', 'err');
+    if (now.next){ say((who || 'X') + ' の投稿を読めませんでした。登録していません', 'err'); return; }
+    $('inSpace').value = ''; $('inMemo').value = now.memo || who;
+    say('スペース番号が見つかりません。番号を入れてください（投稿を読めませんでした' + (who ? ': ' + who : '') + '）', 'err');
     $('inSpace').focus();
   });
 }
@@ -636,9 +642,8 @@ $('regForm').addEventListener('submit', function(e){
   }
   var xid = parseX(raw);
   if (!xid){ say('「' + raw + '」はスペース番号（例: む56b・Ｏ39b）か X のアカウント（@id）・投稿の URL の形で入れてください', 'err'); return; }
-  var keys = xIndex[xid.toLowerCase()];
+  var post = parsePost(raw), keys = post && !post.id ? null : xIndex[xid.toLowerCase()];
   if (keys){ keys.forEach(function(kk){ addItem(kk, memo); done.push(kk); }); return finishReg(done, '@' + xid + ' → '); }
-  var post = parsePost(raw);
   if (post) return regFromPost(post, memo);
   say('@' + xid + ' は ' + EVENT + ' の一覧に見つかりません（X の投稿の URL を貼ると、表示名や投稿の文のスペース番号を読みます。番号でも入れられます）', 'err');
 });

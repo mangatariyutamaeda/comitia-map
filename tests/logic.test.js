@@ -47,6 +47,10 @@ test('X の投稿の URL を読む（番号が短い初期の投稿も）', () =
     { id: 'foo', sid: '1234567890123456789', url: 'https://x.com/foo/status/1234567890123456789' });
   assert.equal(L.parsePost('https://twitter.com/foo/statuses/20').sid, '20');
   assert.equal(L.parsePost('https://x.com/foo'), null);
+  // 持ち主の載らない形。「@i」の投稿と読まない
+  for (const u of ['https://x.com/i/status/20', 'https://x.com/i/web/status/20?s=20', 'https://twitter.com/i/web/status/20'])
+    assert.deepEqual(L.parsePost(u), { id: '', sid: '20', url: 'https://x.com/' + 'i/status/20' });
+  assert.equal(L.parsePost('https://x.com/iori/status/20').id, 'iori');
 });
 
 test('文の中のスペース番号を拾う（配置に無い・空き・a/b 無しの誤読は採らない）', () => {

@@ -28,10 +28,10 @@ function parseX(raw){
   return m ? m[1] : null;
 }
 
-// X の投稿の URL（番号が短い初期の投稿も）
+// X の投稿の URL（番号が短い初期の投稿も）。「x.com/i/status/…」「x.com/i/web/status/…」は持ち主の載らない形で、id は空（持ち主は投稿を読んで知る・2027-01-01）
 function parsePost(raw){
-  var m = String(raw || '').normalize('NFKC').match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d{1,25})/i);
-  return m ? {id: m[1], sid: m[2], url: 'https://x.com/' + m[1] + '/status/' + m[2]} : null;
+  var m = String(raw || '').normalize('NFKC').match(/(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/(?:web\/)?status(?:es)?\/(\d{1,25})/i);
+  return m ? {id: m[1].toLowerCase() === 'i' ? '' : m[1], sid: m[2], url: 'https://x.com/' + m[1] + '/status/' + m[2]} : null;
 }
 
 function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s　・.\-_]/g, ''); }
