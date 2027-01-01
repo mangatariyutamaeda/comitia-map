@@ -262,3 +262,38 @@ except SystemExit as e: print("止まった", e)
   assert.match(good, /エリアごとの数/); assert.doesNotMatch(good, /止まった/); assert.match(good, /X つき 0 /);
   assert.match(run(1700), /止まった.*どのエリアのタブにも入らない/);
 });
+
+// 2027-01-02 の通し読み
+test('ほかの催しの名前が番号の後ろ・西や南のホール・地方のコミティア・ほかの即売会なら登録せずに聞く', () => {
+  const ask = { ok, circleName: () => '', penIndex: {}, event: 158, eastOnly: true };
+  const go = (n, t) => { const r = L.pickSpace(n, t, ask); return r && r.k; };
+  for (const [n, t] of [['見本', '東ヒ12b（C107）でお待ちしてます'], ['見本', '東ヒ12b です！冬コミ2日目'], ['見本@東ヒ12b C107', '新刊です'], ['見本＠日曜西れ12b', '新刊です'], ['見本', '南2 む12b です'],
+    ['見本', '12月30日(火) 東ヒ12b です'], ['見本', '関西コミティア D-12a で参加します'], ['見本', 'J庭 む12b です'], ['見本', '例大祭 む12b です'], ['見本', 'スパコミ 東1 む12b です']]) assert.equal(go(n, t), null, n + ' ' + t);
+  for (const t of ['東2 む56b です！C107の新刊も', '東2 む56b です。冬コミも出ます', 'COMITIA158 東2 む56b です。冬コミ2日目も', '通販は12月31日まで！東2 む56b', 'C107お疲れ様でした、次は東2 む56b です', 'COMITIA157ありがとうございました！次は12/13、東2 む56b です']) assert.equal(go('見本', t), 'む56b', t);
+  assert.equal(L.otherEvent('COMITIA157ありがとうございました！次は東2 む56b です', 158), '');
+});
+
+test('「お隣は○○さん」で、隣の別のサークルの机を登録しない。同じサークルの2机は今までどおり', () => {
+  const two = { ok, circleName: (k) => ({ あ01a: '見本堂', あ01b: '見本屋', む56a: '大きい堂', む56b: '大きい堂' })[k] || '', penIndex: {}, event: 158 };
+  const r = L.pickSpace('見本', 'お隣は あ01a さん！自分は あ01b です', two);
+  assert.equal(r.k, null); assert.deepEqual(r.maybe, ['あ01a', 'あ01b']);
+  assert.equal(L.pickSpace('見本', 'む56a・む56b の2スペース', two).k, 'む56a');
+});
+
+test('端末の控え: 新しいページは、その logic.js を控えられたときだけ控える。503 なら控えを出す', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8'), on = {}, kept = new Map();
+  const abs = (k) => new URL(typeof k === 'string' ? k : k.url, 'https://e.test/m/').href;
+  const box2 = { match: async (k) => { const r = kept.get(abs(k)); return r && r.clone(); }, put: async (k, r) => { kept.set(abs(k), r); }, addAll: async () => {},
+    add: async (k) => { const r = await net(abs(k)); if (!r.ok) throw new Error('x'); kept.set(abs(k), r); } };
+  let net;
+  vm.runInNewContext(src, { self: { addEventListener: (n, f) => { on[n] = f; }, location: { origin: 'https://e.test' }, skipWaiting() {} }, caches: { open: async () => box2, match: box2.match }, fetch: (r) => net(abs(r)), URL, Promise, setTimeout, clearTimeout });
+  const open = async () => { const w = []; let out; on.fetch({ request: { method: 'GET', url: 'https://e.test/m/', mode: 'navigate' }, waitUntil: (p) => w.push(p), respondWith: (p) => { out = p; } }); const t = await (await out).text(); for (let i = 0; i < w.length; i++) await w[i]; return t; };
+  const page = (v) => `<script src="logic.js?v=${v}">`, home = 'https://e.test/m/';
+  kept.set(home, new Response(page(1))); kept.set(home + 'logic.js?v=1', new Response('1'));
+  net = async (u) => { if (u === home) return new Response(page(2)); throw new Error('弱い電波'); };
+  assert.equal(await open(), page(2)); assert.equal(await kept.get(home).clone().text(), page(1), 'logic.js が届かなければ前のページを残す');
+  net = async (u) => new Response(u === home ? page(2) : '2');
+  await open(); assert.equal(await kept.get(home).clone().text(), page(2)); assert.ok(kept.has(home + 'logic.js?v=2'));
+  net = async () => new Response('混み合っています', { status: 503 });
+  assert.equal(await open(), page(2));
+});
