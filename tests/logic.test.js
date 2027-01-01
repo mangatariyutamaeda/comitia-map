@@ -216,3 +216,20 @@ test('ブースの登録: a と b が別のサークルの机はまとめない�
   assert.deepEqual(run(one, [{ k: 'む56a', memo: 'Aの新刊' }], [['む56', '差し入れ']]), ['む56a:差し入れ／Aの新刊']);
   assert.deepEqual(run(one, [{ k: 'む56', memo: '佐藤' }], [['む56b', '', '鈴木']]), ['む56b:佐藤']);
 });
+
+test('ほかの催しの番号は登録せずに聞く。この回の番号が別にあればそちらを採る（BP-11・2027-01-01）', () => {
+  const ask = { ok, circleName: () => '', penIndex: {}, event: '158' };
+  const go = (name, text) => { const c = L.pickSpace(name, text, ask); return c && (c.k || (c.other ? '別:' : '候補:') + [...c.maybe].join('/')); };
+  for (const [t, k] of [
+    ['【C107】\n12/31(水) 東ヒ12b でお待ちしてます', 'ひ12b'], ['冬コミ 東ヒ12b です', 'ひ12b'], ['コミックマーケット107 2日目 東6 ヒ12b', 'ひ12b'],
+    ['関西コミティア76 D-12a で参加します', 'Ｄ12a'], ['文学フリマ東京41 スペースは そ-23 です', 'そ23'], ['COMITIA158ありがとうございました！次回COMITIA159は む12b です', 'む12b'],
+  ]) assert.ok([null, '別:' + k].includes(go('山田', t)), t + ' → ' + go('山田', t));
+  assert.equal(go('山田@12/31 東ヒ12b', 'COMITIA158 東2 む56b です'), 'む56b');
+  for (const t of ['C107お疲れ様でした！次は東2 む56b です', '冬コミありがとうございました！\nCOMITIA158 東2 む56b', 'コミケ107の新刊も持っていきます！東2 む56b', 'コミティア 50部だけの本です 東2 む56b', '12/13 東2 む56b です']) assert.equal(go('山田', t), 'む56b', t);
+  assert.equal(L.pickSpace('山田', '冬コミ 東む56b 見本堂', { ...ask, circleName: (k) => (k === 'む56b' ? '見本堂' : '') }).k, 'む56b', '名前が一致すれば本人の机');
+});
+
+test('端末の控え（sw.js）の logic.js の番号は、画面が読む番号と同じ（2027-01-01）', () => {
+  const read = (f) => /logic\.js\?v=(\d+)/.exec(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'))[1];
+  assert.equal(read('sw.js'), read('index.html'));
+});

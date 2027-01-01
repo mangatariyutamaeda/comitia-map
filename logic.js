@@ -43,10 +43,26 @@ function normName(t){ return String(t || '').normalize('NFKC').toLowerCase().rep
 var COMIKET = /(?:^|[^A-Za-z])c1\d\d(?!\d)(?!\s*(?:の(?:新刊|既刊|本)|で(?:出し|頒布し|発行し)))(?:(?!comitia|こみてぃあ|てぃあ)[^\n!。]){0,24}$/i;
 var LABEL = /(?:(?:すぺーす|ぶーす|配置|場所)(?:番号)?[】」]?\s*(?:は|の)?\s*(?:no)?[\s.:「【『(→]*|[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*(?:は|の)?[\s:「(【『→]*)$/i;
 
+// 番号の前にいちばん近い催しの名前が、この回（n）でないか（at は番号より前・カタカナはひらがなにそろえた形）。改行や「。」をまたいで見る。
+// 「【C107】（改行）東ヒ12b」「関西コミティア76 D-12a」「文学フリマ東京41 そ-23」「次回COMITIA159は む12b」を、この回の別の人の机に登録していた（2027-01-01）
+var EVENTS = /(?:^|[^a-z])c1\d\d(?!\d)|こみけ(?:っと)?|こみっくまーけっと|[冬夏]こみ|(?:^|[^\d\/])12\/(?:2[89]|3[01])(?!\d)|[1-4]日目|文学ふりま|文ふり|(?:comitia|こみてぃあ)\s*(\d{2,3})(?!\d)/ig;
+function elsewhere(at, n){
+  var m, other = false; EVENTS.lastIndex = 0;
+  while ((m = EVENTS.exec(at))){
+    var tail = at.slice(EVENTS.lastIndex);
+    if (m[1] && /^\s*[円部冊枚人種]/.test(tail)) continue;
+    // 前の回に触れただけ（「C107の新刊も」「冬コミありがとうございました！」）
+    if (/^\s*\d{0,3}\s*(?:の(?:新刊|既刊|本)|で(?:出し|頒布し|発行し)|[はもに]?[^\n。!]{0,8}(?:お疲れ|おつかれ|ありがと))/.test(tail)) continue;
+    other = m[1] ? !!n && m[1] !== String(n) : true;
+  }
+  return other;
+}
+
 // 文の中からスペース番号を拾う（ひらがな・カタカナ・英字＋数字1〜2桁＋a/b。a/b 無しも）
 // ok(k) … その番号が今回の配置にあって空きでないか（画面が配置のデータで答える）
 // weak … 英字＋数字だけのもの。「R18」「P24」「B2」は年齢・ページ数・紙の大きさのことが多い（pickSpace が裏付けのあるものだけ採る・2026-12-31）
-function findSpaces(text, ok){
+// n … この地図の回（省けば、ほかの回の COMITIA かは見ない）。other … ほかの催しの番号らしいもの（登録せずに聞く）
+function findSpaces(text, ok, n){
   var s = String(text || '').normalize('NFKC').replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x60); });
   var re = /(^|[^A-Za-z])([ぁ-ゖA-Za-z])\s*[-ー－‐‑–—―−]?\s*(\d{1,2})(?!\d)\s*([abAB](?![A-Za-z]))?/g, out = [], m;
   while ((m = re.exec(s))){
@@ -82,7 +98,7 @@ function findSpaces(text, ok){
     }
     // 「コミティア158と46b」「サークルは06aです」は、言葉のつなぎかもしれない番号。2桁と a/b まで書いてあれば、捨てずに聞く（「鉛筆は2Bです」は数・2027-01-01）
     var ask = weak && !!m[4] && joint && m[3].length === 2 && /^\s*(?:です|に|で|$|[\n、。!])/.test(s.slice(m.index + m[0].length));
-    out.push({k: k, ab: !!m[4], label: labeled, weak: weak, ask: ask, tok: m[0].slice(m[1].length)});
+    out.push({k: k, ab: !!m[4], label: labeled, weak: weak, ask: ask, other: elsewhere(at, n), tok: m[0].slice(m[1].length)});
   }
   return out;
 }
@@ -121,16 +137,19 @@ function otherEvent(text, n){
 }
 
 // 投稿の表示名と文から、いちばんそれらしいスペースを1つ選ぶ
-// ctx = {ok(k), circleName(k) → 一覧の名前か ''、penIndex}
+// ctx = {ok(k), circleName(k) → 一覧の名前か ''、penIndex, event → この地図の回}
 function pickSpace(name, text, ctx){
   var cands = [];
-  findSpaces(name, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0) + (c.label ? 1 : 0) + 1; c.from = '表示名'; cands.push(c); });
-  findSpaces(text, ctx.ok).forEach(function(c){ c.score = (c.ab ? 2 : 0) + (c.label ? 1 : 0); c.from = '投稿の文'; cands.push(c); });
+  findSpaces(name, ctx.ok, ctx.event).forEach(function(c){ c.score = (c.ab ? 2 : 0) + (c.label ? 1 : 0) + 1; c.from = '表示名'; cands.push(c); });
+  findSpaces(text, ctx.ok, ctx.event).forEach(function(c){ c.score = (c.ab ? 2 : 0) + (c.label ? 1 : 0); c.from = '投稿の文'; cands.push(c); });
   var nt = normName(name + ' ' + text);
   // a/b の無い番号は a と b の両方の名前と比べる（机の名前は2つがつながった形で、一度も当たらなかった・2026-12-31）
   cands.forEach(function(c){
-    if ((c.ab ? [c.k] : [c.k, c.k + 'a', c.k + 'b']).some(function(k){ var cn = normName((ctx.circleName(k) || '').replace(/（[^（）]*）\s*$/, '')); return cn.length >= 2 && nt.indexOf(cn) >= 0; })) c.score += 3;
+    if ((c.ab ? [c.k] : [c.k, c.k + 'a', c.k + 'b']).some(function(k){ var cn = normName((ctx.circleName(k) || '').replace(/（[^（）]*）\s*$/, '')); return cn.length >= 2 && nt.indexOf(cn) >= 0; })){ c.score += 3; c.named = true; }
   });
+  // ほかの催しの番号らしいものは、そのブースのサークル名が文にあるときだけ採る。無ければ登録せずに聞く
+  var away = cands.filter(function(c){ return c.other && !c.named && !c.weak; })[0];
+  cands = cands.filter(function(c){ return !c.other || c.named; });
   var weak = cands.filter(function(c){ return c.weak && c.score < 3 && c.from === '表示名'; });   // 投稿の文の「R18」は年齢なので、聞く理由にしない
   var ask = cands.filter(function(c){ return c.ask; })[0];
   cands = cands.filter(function(c){ return !c.weak || c.score >= 3; });   // 英字＋数字だけの番号は、そのサークル名が文にあるときだけ
@@ -147,7 +166,7 @@ function pickSpace(name, text, ctx){
     if (hit && hit.k && weak.length && !weak.some(function(c){ return hit.all.some(function(k){ return k.slice(0, 3) === c.k; }); })) return {k: null, maybe: hit.all.concat(weak[0].k)};
     // 表示名の「名前@R40」だけで、文に何も無いときは番号として採る（年齢やページ数を @ のうしろには書かない）
     if (!hit || !hit.k){ var at = weak.filter(function(c){ return new RegExp('[@＠]\\s*' + c.tok.replace(/[^A-Za-z0-9]/g, '.')).test(String(name).normalize('NFKC')); })[0]; if (at) return at; }
-    return hit || (ask ? {k: null, maybe: [ask.k]} : null);
+    return hit || (ask ? {k: null, maybe: [ask.k]} : away ? {k: null, maybe: [away.k], other: true} : null);
   }
   cands.sort(function(a, b){ return b.score - a.score; });
   // 同じくらいそれらしい番号が離れた机に2つあれば、先に書いてあるほうに決めない（「友人の新刊は あ01a で委託、私は む56b です」・2027-01-01）

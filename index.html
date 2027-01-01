@@ -132,11 +132,11 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
     </div>
     <button type="button" id="gear" aria-label="設定とこのツールについて">⚙</button>
   </header>
-  <form class="reg" id="regForm" autocomplete="off" aria-label="ブース登録">
+  <form class="reg" id="regForm" autocomplete="off" onsubmit="return false" aria-label="ブース登録">
     <label class="lbl" for="inSpace">ブース<br>登録</label>
     <input id="inSpace" placeholder="む56b / @ID" aria-label="スペース番号か X のアカウント" enterkeyhint="go" autocapitalize="off" spellcheck="false">
     <input id="inMemo" placeholder="メモ（空で自動）" aria-label="名前のメモ" enterkeyhint="done">
-    <button class="primary" type="submit" id="regBtn">登録</button>
+    <button class="primary" type="submit" id="regBtn" disabled>登録</button>
   </form>
   <div id="msg" role="status" aria-live="polite"></div>
   <nav class="tabs" role="tablist" id="tabs" aria-label="エリア"></nav>
@@ -173,7 +173,8 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
       <li>X の投稿の URL を貼っても登録できます（表示名や投稿の文にあるスペース番号を読みます。見つからないときは番号を足して登録します）。</li>
       <li>下のメニューの「マップ」で地図を出し、上のエリアのタブ（東1／東2／東3／東7）で見る場所を選びます。机を1回押すと寄り、もう1回押すと登録の小窓が開きます。指で拡大・移動もできます。</li>
       <li>下のメニューの「ブース一覧」は、登録したブースをブロックと番号の順に並べます（回る道順ではありません）。「行った」を押すと灰色に、「地図」でその場所へ移ります。</li>
-      <li>登録はこのスマホのブラウザの中だけに残ります。ほかの端末には移りません。ブラウザのデータを消すと消えます。</li>
+      <li>登録はこのスマホのブラウザの中だけに残ります。ほかの端末には移りません。ブラウザのデータを消すと消えます。iPhone の Safari では、1週間ほどこのページを開かないと自動で消えることがあります（当日までにときどき開くか、画面を撮っておくと安心です）。</li>
+      <li>一度開けば、会場で電波が無くても、登録と地図をもう一度開けます（X の投稿を読むのは電波が要ります）。</li>
       <li>「登録したブース」のタブの「全ブースOFF」で登録を全部消せます。消したあと「元に戻す」で戻せます。</li>
     </ol>
     </section>
@@ -199,7 +200,7 @@ button.danger{color:var(--err-ink);border-color:var(--err-ink)}
 </div>
 
 <script src="spaces.js"></script>
-<script src="logic.js?v=7"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
+<script src="logic.js?v=8"></script><!-- 中身を変えたら番号も上げる（前の logic.js が端末に残っていると、新しい画面と食い違う） -->
 <script>
 (function(){
 'use strict';
@@ -209,6 +210,16 @@ if (!D || !window.ComitiaLogic){
   // 配置のデータ（spaces.js・logic.js）が届かなかったとき: 白い画面にせず、読み直しを出す
   $('loading').className = 'err'; $('loading').removeAttribute('aria-busy');
   $('loadingText').innerHTML = '配置のデータを読めませんでした。<button type="button" onclick="location.reload()">読み直す</button>';
+  // 登録とメモは端末の中にあるので、地図が出せないときも文字で出す（会場で電波が弱いと、登録した番号も見られなかった・2027-01-01）
+  try {
+    Object.keys(localStorage).filter(function(k){ return /^comitia-map:[^:]+:v1$/.test(k); }).sort().slice(-1).forEach(function(k){
+      var v = JSON.parse(localStorage.getItem(k)), p = document.createElement('div');
+      if (!v || !Array.isArray(v.items) || !v.items.length) return;
+      p.style.cssText = 'white-space:pre-wrap;text-align:left;max-height:50vh;overflow:auto;margin-top:12px';
+      p.textContent = '登録したブース（COMITIA' + v.event + '・' + v.items.length + '件）\n' + v.items.map(function(x){ return (x.done ? '済 ' : '・') + x.k + (x.memo ? '　' + x.memo : ''); }).join('\n');
+      $('loading').appendChild(p);
+    });
+  } catch (e) {}
   return;
 }
 var EVENT = D.event;
@@ -591,7 +602,7 @@ function okSpace(k){
 function tweetText(html){
   try { var d = new DOMParser().parseFromString(html || '', 'text/html'), p = d.querySelector('blockquote p'); if (p) p.querySelectorAll('br').forEach(function(b){ b.replaceWith('\n'); });  /* 改行を詰めると「む56b」と次の行の「BOOTH」がつながり、b が落ちる（2027-01-01） */ return p ? p.textContent.replace(/https?:\/\/[\x21-\x7e]+|pic\.twitter\.com\/[\x21-\x7e]+/g, ' ') : ''; } catch (e) { return ''; }
 }
-function pickSpace(name, text){ return CL.pickSpace(name, text, {ok: okSpace, circleName: function(k){ var c = circleOf(k); return c ? c.name : ''; }, penIndex: penIndex}); }
+function pickSpace(name, text){ return CL.pickSpace(name, text, {ok: okSpace, circleName: function(k){ var c = circleOf(k); return c ? c.name : ''; }, penIndex: penIndex, event: EVENT}); }
 function finishReg(done, prefix, note, keepInput){
   var it0 = items[findItem(done[0])];
   say(prefix + done.join('・') + ' を登録しました' + (it0 && it0.memo ? '（' + it0.memo + '）' : '') + (note || ''));
@@ -628,7 +639,7 @@ function regFromPost(post, memo){
     }
     var other = CL.otherEvent(name + '\n' + text, EVENT);
     if (other){ say('COMITIA' + other + ' の投稿です。この地図は ' + D.title + ' なので登録していません', 'err'); return; }
-    var c = pickSpace(name, text), maybe = c && !c.k ? '。1つに決められませんでした。候補: ' + c.maybe.join(' と ') : '';
+    var c = pickSpace(name, text), maybe = c && !c.k ? (c.other ? '。ほかの催しの番号かもしれません: ' + c.maybe.join(' と ') : '。1つに決められませんでした。候補: ' + c.maybe.join(' と ')) : '';
     if (c && c.k){
       var auto = cleanName(name, c.tok) + (who ? ' ' + who : '');
       finishReg((c.all || [c.k]).map(function(k){ return addItem(k, now.memo, auto); }), (who || 'X') + ' の投稿 → ', '・' + c.from + 'から読みました', now.next);
@@ -668,6 +679,8 @@ $('regForm').addEventListener('submit', function(e){
   if (post) return regFromPost(post, memo);
   say('@' + xid + ' は ' + EVENT + ' の一覧に見つかりません（X の投稿の URL を貼ると、表示名や投稿の文のスペース番号を読みます。番号でも入れられます）', 'err');
 });
+
+$('regBtn').disabled = false;   // ここまで来たら送信を受けられる。読み込み中に押すとページが開き直って、打った字が消えていた（2027-01-01）
 
 // ---- 登録ブース一覧 ----
 function renderList(){
@@ -753,6 +766,10 @@ setView('v0');
 renderSettings();
 $('loading').hidden = true; $('loading').removeAttribute('aria-busy');
 })();
+</script>
+<script>
+// 会場で電波が無くても開けるように、ページとデータを端末に控える（sw.js。通信できるときはいつも新しいほう・2027-01-01）
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function(){});
 </script>
 </body>
 </html>
