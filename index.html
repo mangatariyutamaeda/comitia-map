@@ -540,7 +540,7 @@ function showSheet(k){
     row.appendChild(btn(it.done ? '行ってない に戻す' : '行った', '', function(){ var x = items[findItem(k)]; if (x){ x.done = !it.done; save(); refresh(); } showSheet(k); }));
     row.appendChild(btn('消す', '', function(){ delete drafts[k]; removeItem(k); hideSheet(); }));
   } else if (!o.e){
-    row.appendChild(btn('登録', 'primary', function(){ var m = inp.value.trim(); delete drafts[k]; addItem(k, m); say(k + ' を登録しました'); showSheet(k); }));
+    row.appendChild(btn('登録', 'primary', function(){ var m = inp.value.trim(); delete drafts[k]; addItem(k, m); replaced = []; say(k + ' を登録しました'); showSheet(k); }));
   }
   row.appendChild(btn('閉じる', '', function(){ delete drafts[k]; hideSheet(); }));
   sh.classList.add('show');
@@ -558,9 +558,8 @@ function oneCircle(d){
 }
 function autoMemo(k){ var c = circleOf(k); return c ? c.name : ''; }
 // memo は人が打ったメモ・auto は投稿から読んだ名前。もう登録があるブースのメモを、auto では書き換えない（手で書いたメモが投稿の表示名に変わっていた）
-var replaced = null;   // 登録し直しで置き換えた手書きのメモ（知らせて戻せるようにする・2027-01-02）
+var replaced = [];   // 登録し直しで置き換えた手書きのメモ（知らせて戻せるようにする・2027-01-02）。2机をまとめて登録すると2つになる
 function addItem(k, memo, auto){
-  replaced = null;
   // 「む56」と「む56b」は同じ机。2件にしない（片方を「行った」にしても、もう片方が残っていた・2027-01-01）
   // ただし a と b が別のサークルの机では、どちらのことか分からないのでまとめない（別の人のメモを書き換えていた・2027-01-01 の読み直し）
   var d0 = k.replace(/[ab]$/, ''), joined = false;
@@ -571,7 +570,7 @@ function addItem(k, memo, auto){
   }
   var i = findItem(k), m = memo || auto || autoMemo(k);
   if (memo) delete drafts[k];
-  if (i >= 0 && memo && !joined && items[i].memo && items[i].memo !== autoMemo(k) && memo.indexOf(items[i].memo) < 0) replaced = {k: k, memo: items[i].memo};
+  if (i >= 0 && memo && !joined && items[i].memo && items[i].memo !== autoMemo(k) && memo.indexOf(items[i].memo) < 0) replaced.push({k: k, memo: items[i].memo});
   if (i >= 0){ if (memo) items[i].memo = joined ? CL.mergeBack({k: k, memo: memo}, {memo: items[i].memo}, autoMemo(k)).memo : memo; else if (!items[i].memo) items[i].memo = m; }
   else items.push({k: k, memo: m, done: false, t: Date.now()});
   save(); refresh();
@@ -615,10 +614,11 @@ function tweetText(html){
 }
 function pickSpace(name, text){ return CL.pickSpace(name, text, {ok: okSpace, circleName: function(k){ var c = circleOf(k); return c ? c.name : ''; }, penIndex: penIndex, event: EVENT, eastOnly: D.halls.every(function(h){ return /^東/.test(h.name); })}); }
 function finishReg(done, prefix, note, keepInput){
-  var it0 = items[findItem(done[0])], old = replaced; replaced = null;
-  say(prefix + done.join('・') + ' を登録しました' + (it0 && it0.memo ? '（' + it0.memo + '）' : '') + (note || '') + (old ? '。前のメモ「' + old.memo + '」は置き換えました' : ''), 'ok', old ? '両方残す' : '', old ? function(){
-    var x = items[findItem(old.k)]; if (!x) return;
-    x.memo = CL.mergeBack(x, {memo: old.memo}, autoMemo(old.k)).memo; delete drafts[old.k]; save(); refresh(); if ($('sheet').classList.contains('show')) showSheet(old.k); say(old.k + ' のメモを両方残しました（' + x.memo + '）');
+  var it0 = items[findItem(done[0])], old = replaced; replaced = [];
+  say(prefix + done.join('・') + ' を登録しました' + (it0 && it0.memo ? '（' + it0.memo + '）' : '') + (note || '') + (old.length ? '。前のメモ' + old.map(function(o){ return '「' + o.memo + '」' + (done.length > 1 ? '（' + o.k + '）' : ''); }).join('・') + 'は置き換えました' : ''), 'ok', old.length ? '両方残す' : '', old.length ? function(){
+    var kept = old.filter(function(o){ var x = items[findItem(o.k)]; if (!x) return false; x.memo = CL.mergeBack(x, {memo: o.memo}, autoMemo(o.k)).memo; delete drafts[o.k]; return true; });
+    if (!kept.length) return;
+    save(); refresh(); if ($('sheet').classList.contains('show')) showSheet(kept[0].k); say(kept.map(function(o){ return o.k + '（' + items[findItem(o.k)].memo + '）'; }).join('・') + ' のメモを両方残しました');
   } : null);
   if (keepInput){ if (keepInput === 'sheet'){ $('inSpace').value = ''; $('inMemo').value = ''; } if (keepInput === 'memo'){ $('inSpace').value = done[0]; autoNote = ''; } return; }  // メモを打っている途中なら、番号の欄に登録した机を入れて残す（打ち終わって「登録」を押せば、そのブースのメモになる・2027-01-02）。次のブースや小窓のメモを打っている途中。画面を動かさない
   $('inSpace').value = ''; $('inMemo').value = ''; autoNote = '';
