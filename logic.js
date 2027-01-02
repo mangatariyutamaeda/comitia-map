@@ -113,6 +113,9 @@ function findSpaces(text, ok, n, eastOnly){
       weak = weak || /[A-Za-z]/.test(m[2]) && (!label || (/^r1[58]$/i.test(m[2] + m[3]) && /[東西南北]\s*\d{0,2}\s*(?:ほーる)?\s*[【『(「]\s*$/.test(s.slice(0, m.index + m[1].length))));
     }
     // 「コミティア158と46b」「サークルは06aです」は、言葉のつなぎかもしれない番号。2桁と a/b まで書いてあれば、捨てずに聞く（「鉛筆は2Bです」は数・2027-01-01）
+    // 「お品書き1/2」「『片思い2』」「ペン入れ12/24」: 漢字のすぐあとのかなは言葉の終わり。a/b もホールも「スペース」も無ければ、サークル名が合うときだけ採る
+    // （お品書きだけの投稿で、ちがう人の机を「登録しました」と出していた・2027-01-02）
+    if (!m[4] && !two && !labeled && /[一-鿿]/.test(m[1]) && /[ぁ-ゖ]/.test(m[2])) weak = true;
     var ask = weak && !!m[4] && joint && m[3].length === 2 && /^\s*(?:です|に|で|$|[\n、。!])/.test(s.slice(m.index + m[0].length));
     out.push({k: k, friend: FRIEND.test(at) || FRIEND_AFTER.test(s.slice(m.index + m[0].length)), ab: !!m[4], label: labeled, weak: weak, ask: ask, other: elsewhere(at, n) || (!!eastOnly && WEST.test(at)) || (!saysHere(s, n) && AFTER.test(s.slice(m.index + m[0].length))), tok: m[0].slice(m[1].length)});
   }
