@@ -1,7 +1,7 @@
 // 会場で電波が無くても開けるようにする控え。通信を先に試し、届かない・6秒待っても来ないときだけ控えを出す（古い画面を出し続けない）。
 // 登録とメモには触らない（画面の localStorage のまま）。X の投稿の読み取りなど、ほかのサイトへの通信も素通し
 'use strict';
-var BOX = 'comitia-map-v1', FILES = ['./', 'spaces.js', 'logic.js?v=13'];   // logic.js の番号は index.html とそろえる（テストで見る）
+var BOX = 'comitia-map-v1', FILES = ['./', 'spaces.js', 'logic.js?v=14'];   // logic.js の番号は index.html とそろえる（テストで見る）
 self.addEventListener('install', function(e){ self.skipWaiting(); e.waitUntil(caches.open(BOX).then(function(c){ return c.addAll(FILES); })); });
 self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
 // 新しいページは、それが読む logic.js を控えられたときだけ控える。ページだけ新しくなると、電波の無い会場で地図が開けなくなる（2027-01-02）
